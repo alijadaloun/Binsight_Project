@@ -7,6 +7,8 @@ import { BinService } from '../core/api.services';
 import { RefreshService } from '../core/refresh.service';
 import { Bin, SensorReading } from '../core/models';
 
+type MetricKey = 'fillLevelPercentage' | 'smokeDetected' | 'tiltAngle';
+
 @Component({
   imports: [CommonModule, RouterLink],
   template: `
@@ -15,6 +17,15 @@ import { Bin, SensorReading } from '../core/models';
     @else if (error()) { <div class="message error">BinSight cannot be reached right now.</div> }
     @else if (!bin()) { <div class="message">No monitoring data available.</div> }
     @else {
+      @if (bin()!.smokeDetected === true) {
+        <section class="alert-banner" role="alert">
+          <span class="alert-icon"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg></span>
+          <div>
+            <strong>Smoke detected in this bin</strong>
+            <p>Possible fire@if (bin()!.lastUpdated) {, reported {{ bin()!.lastUpdated | date:'d MMM, HH:mm' }} }. Check it immediately.</p>
+          </div>
+        </section>
+      }
       @if (bin()!.fallen) {
         <section class="alert-banner" role="alert">
           <span class="alert-icon"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg></span>
@@ -28,7 +39,7 @@ import { Bin, SensorReading } from '../core/models';
       <div class="detail-head"><div><span class="eyebrow">CURRENT STATUS</span><h2>{{ bin()!.fallen ? 'Tipped over' : statusLabel(bin()!) }}</h2>@if (bin()!.readingStale) { <p>This reading is over a day old.</p> }</div></div>
       <div class="detail-grid">
         <div class="metric"><span>Fill level</span><strong>{{ bin()!.fillLevelPercentage === null ? '—' : (bin()!.fillLevelPercentage | number:'1.0-1') + '%' }}</strong></div>
-        <div class="metric"><span>Odor</span><strong>{{ bin()!.gasLevel === null ? '—' : (bin()!.gasLevel | number:'1.0-1') }}</strong></div>
+        <div class="metric" [class.sensor-alert]="bin()!.smokeDetected === true"><span>Smoke</span><strong>{{ smokeText(bin()!.smokeDetected) }}</strong></div>
         <div class="metric"><span>Leaning</span><strong>{{ bin()!.tiltAngle === null ? '—' : (bin()!.tiltAngle | number:'1.0-1') + '°' }}</strong></div>
         <div class="metric"><span>Last update</span><strong class="metric-date">{{ bin()!.lastUpdated ? (bin()!.lastUpdated | date:'d MMM yyyy, HH:mm') : 'Unavailable' }}</strong></div>
       </div>
@@ -37,8 +48,10 @@ import { Bin, SensorReading } from '../core/models';
           <section class="panel"><div class="section-heading"><div><h2>{{ metric.label }} over time</h2><p>{{ readings().length }} readings</p></div></div>
             @if (readings().length) {
               <div class="history-chart">@for (reading of readings(); track reading.id) {
-                <div class="history-bar" [title]="(reading.timestamp | date:'d MMM, HH:mm') + ': ' + (value(reading, metric.key) ?? 'unavailable')">
-                  <span [style.height.%]="height(reading, metric.key)"></span><small>{{ reading.timestamp | date:'d MMM' }}</small>
+                <div class="history-bar" [title]="(reading.timestamp | date:'d MMM, HH:mm') + ': ' + label(reading, metric.key)">
+                  <span [style.height.%]="height(reading, metric.key)"
+                        [style.background]="metric.key === 'smokeDetected' && reading.smokeDetected ? '#c62828' : null"></span>
+                  <small>{{ reading.timestamp | date:'d MMM' }}</small>
                 </div>
               }</div>
             } @else { <div class="empty">No monitoring data available.</div> }
@@ -56,19 +69,12 @@ export class BinDetailPage {
   readonly readings = signal<SensorReading[]>([]);
   readonly loading = signal(true);
   readonly error = signal(false);
-  statusLabel(bin: Bin): string {
-    if (bin.computedStatus === 'NORMAL') return 'Below capacity';
-    if (bin.computedStatus === 'WARNING') return 'Getting full';
-    if (bin.computedStatus === 'NEEDS_COLLECTION') return 'Needs collection';
-    if (bin.computedStatus === 'CRITICAL') return 'Almost overflowing';
-    return 'No reading yet';
-  }
 
-  readonly metrics = [
+  readonly metrics: readonly { key: MetricKey; label: string }[] = [
     { key: 'fillLevelPercentage', label: 'Fill level' },
-    { key: 'gasLevel', label: 'Odor' },
+    { key: 'smokeDetected', label: 'Smoke' },
     { key: 'tiltAngle', label: 'Leaning' }
-  ] as const;
+  ];
 
   constructor() {
     combineLatest([this.route.paramMap, this.refresh.ticks$]).pipe(
@@ -82,12 +88,31 @@ export class BinDetailPage {
     });
   }
 
-  value(reading: SensorReading, key: 'fillLevelPercentage' | 'gasLevel' | 'tiltAngle'): number | null {
-    return reading[key];
+  statusLabel(bin: Bin): string {
+    if (bin.computedStatus === 'NORMAL') return 'Below capacity';
+    if (bin.computedStatus === 'WARNING') return 'Getting full';
+    if (bin.computedStatus === 'NEEDS_COLLECTION') return 'Needs collection';
+    if (bin.computedStatus === 'CRITICAL') return 'Almost overflowing';
+    return 'No reading yet';
   }
 
-  height(reading: SensorReading, key: 'fillLevelPercentage' | 'gasLevel' | 'tiltAngle'): number {
-    const maximum = key === 'fillLevelPercentage' ? 100 : Math.max(1, ...this.readings().map((item) => item[key] ?? 0));
-    return (reading[key] ?? 0) / maximum * 100;
+  smokeText(value: boolean | null): string {
+    return value === null ? '—' : value ? 'Detected' : 'None';
+  }
+
+  // Text shown when hovering a bar.
+  label(reading: SensorReading, key: MetricKey): string {
+    if (key === 'smokeDetected') return reading.smokeDetected === null ? 'unavailable' : reading.smokeDetected ? 'smoke detected' : 'no smoke';
+    const value = reading[key];
+    if (value === null) return 'unavailable';
+    return key === 'fillLevelPercentage' ? `${value}%` : `${value}°`;
+  }
+
+  // Bar height in %: smoke is all-or-nothing, fill is out of 100, tilt is relative to the largest tilt.
+  height(reading: SensorReading, key: MetricKey): number {
+    if (key === 'smokeDetected') return reading.smokeDetected ? 100 : 0;
+    if (key === 'fillLevelPercentage') return reading.fillLevelPercentage ?? 0;
+    const maximum = Math.max(1, ...this.readings().map((item) => Math.abs(item.tiltAngle ?? 0)));
+    return Math.abs(reading.tiltAngle ?? 0) / maximum * 100;
   }
 }

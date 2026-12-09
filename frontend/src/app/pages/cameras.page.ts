@@ -10,7 +10,7 @@ import { Camera, DetectionEvent } from '../core/models';
 @Component({
   imports: [CommonModule, RouterLink],
   template: `
-    <div class="page-heading"><div><p class="eyebrow">VIDEO MONITORING</p><h1>Cameras</h1><p>Registered cameras and detection history</p></div><span class="refresh-note">Updated every {{ refresh.seconds() }} seconds</span></div>
+    <div class="page-heading"><div><p class="eyebrow">VIDEO MONITORING</p><h1>Cameras</h1><p>Registered cameras and detection history</p></div><span class="refresh-note">Next update in {{ refresh.remaining() }}s</span></div>
     @if (loading()) { <div class="message">Loading monitoring data...</div> }
     @else if (error()) { <div class="message error">BinSight cannot be reached right now.</div> }
     @else if (!cameras().length) { <div class="message">No monitoring data available.</div> }

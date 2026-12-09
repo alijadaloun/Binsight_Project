@@ -46,9 +46,9 @@ export async function postSms(request: Request, response: Response, next: NextFu
       for (const reading of readings) {
         await connection.execute(
           `INSERT INTO sensor_readings
-           (bin_id, fill_level_percentage, gas_level, tilt_angle, timestamp)
-           VALUES (?, ?, ?, ?, ?)`,
-          [reading.binId, reading.fillLevelPercentage, reading.gasLevel, reading.tiltAngle, reading.timestamp]
+           (bin_id, cluster_id, fill_level_percentage, smoke_detected, tilt_angle, timestamp)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [reading.binId, reading.clusterId, reading.fillLevelPercentage, reading.smokeDetected === null || reading.smokeDetected === undefined ? null : (reading.smokeDetected ? 1 : 0), reading.tiltAngle, reading.timestamp]
         );
         if (reading.fillLevelPercentage !== null && reading.tiltAngle !== null) {
           await connection.execute(

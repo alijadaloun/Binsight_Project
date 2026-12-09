@@ -17,7 +17,7 @@ type BinBand = 'below' | 'full' | 'fallen' | 'stale';
       <div><h1>BinSight</h1><p>Smart waste monitoring across Amchit</p></div>
       <div class="live-pill" [class.offline]="error()">
         <span class="live-dot"></span>
-        <span>{{ error() ? 'Offline' : 'Live' }} · refreshes every {{ refresh.seconds() }}s</span>
+        <span>{{ error() ? 'Offline' : 'Live' }} · next update in {{ refresh.remaining() }}s</span>
         @if (summary()?.lastUpdated) { <time>Updated {{ summary()!.lastUpdated | date:'HH:mm' }}</time> }
       </div>
     </header>
@@ -58,15 +58,30 @@ type BinBand = 'below' | 'full' | 'fallen' | 'stale';
               <strong>{{ bin.fillLevelPercentage === null ? '—' : (bin.fillLevelPercentage | number:'1.0-1') + '%' }}</strong>
               <small>{{ fillCaption(bin) }}</small>
             </div>
-            <div>
-              <span>Odor</span>
-              <strong>{{ bin.gasLevel === null ? '—' : (bin.gasLevel | number:'1.0-1') }}</strong>
-              <small>How strong the smell is</small>
+            <div [class.sensor-alert]="bin.smokeDetected === true">
+              <span>Smoke</span>
+              <strong>{{ bin.smokeDetected === null ? '—' : (bin.smokeDetected ? 'Detected' : 'None') }}</strong>
+              <small>{{ bin.smokeDetected ? 'Possible fire, check the bin now' : 'No smoke detected' }}</small>
             </div>
-            <div [class.sensor-alert]="bin.fallen">
-              <span>Leaning</span>
-              <strong>{{ bin.tiltAngle === null ? '—' : (bin.tiltAngle | number:'1.0-1') + '°' }}</strong>
-              <small>{{ bin.fallen ? 'Tipped over' : 'Standing upright' }}</small>
+            <div [class.sensor-alert]="fallen().length > 0">
+              <span>Down bins</span>
+              @if (fallen().length) {
+                <strong class="down-count">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/>
+                  </svg>
+                  {{ fallen().length }}
+                </strong>
+                <small>{{ fallen().length === 1 ? '1 bin has fallen over' : fallen().length + ' bins have fallen over' }}</small>
+              } @else {
+                <strong class="all-good">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/>
+                  </svg>
+                  All good
+                </strong>
+                <small>Every bin is standing upright</small>
+              }
             </div>
           </div>
         </section>

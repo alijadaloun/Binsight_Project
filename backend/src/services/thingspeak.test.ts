@@ -2,27 +2,46 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { calculateStatus, storedBinStatus } from './thresholds.js';
-import { parseThingSpeakFeeds } from './thingspeak.js';
+import { applyThingSpeakUpdate, clusterIdFromBinCode, parseThingSpeakFeeds } from './thingspeak.js';
 
 const channel = {
-  channel: { id: 3571750, field1: 'Fill Level Percentage', field2: 'Gas level', field3: 'Tilt angle' },
   feeds: [
-    { created_at: '2026-11-09T10:53:42Z', entry_id: 1, field1: '72.5', field2: '115.2', field3: '3.4' },
-    { created_at: '2026-11-09T11:00:18Z', entry_id: 3, field1: '62.5', field2: '135.2', field3: '4.4' },
-    { created_at: '2026-11-09T11:00:40Z', entry_id: 4, field1: null, field2: null, field3: null },
-    { created_at: '2026-11-09T11:00:50Z', entry_id: 5, field1: '150', field2: '10', field3: '1' },
-    { created_at: '2026-11-09T10:59:48Z', entry_id: 2, field1: '72.5', field2: '115.2', field3: '3.4' }
+    { created_at: '2026-12-04T08:00:00Z', entry_id: 1, field1: '40', field2: '0', field3: '2', field4: '101', field5: '200' },
+    { created_at: '2026-12-04T08:01:00Z', entry_id: 2, field1: '100', field2: '1', field3: '30', field4: '101', field5: '200' },
+    { created_at: '2026-12-04T08:02:00Z', entry_id: 3, field1: null, field2: null, field3: null, field4: '101', field5: '200' },
+    { created_at: '2026-12-04T08:03:00Z', entry_id: 4, field1: '80', field2: '0', field3: '4', field4: null, field5: '200' }
   ]
 };
 
-test('reads fill, gas, and tilt from ThingSpeak fields and skips empty updates', () => {
+test('reads fill, smoke, tilt, bin, and cluster, and skips empty or unaddressed updates', () => {
   const readings = parseThingSpeakFeeds(channel);
-  assert.deepEqual(readings.map((reading) => reading.entryId), [1, 2, 3]);
-  assert.deepEqual(
-    readings.map((reading) => [reading.fillLevelPercentage, reading.gasLevel, reading.tiltAngle]),
-    [[72.5, 115.2, 3.4], [72.5, 115.2, 3.4], [62.5, 135.2, 4.4]]
+  assert.deepEqual(readings.map((reading) => reading.entryId), [1, 2]);
+  assert.deepEqual(readings[1], {
+    entryId: 2,
+    timestamp: new Date('2026-12-04T08:01:00Z'),
+    binCode: 101,
+    clusterCode: 200,
+    fillLevelPercentage: 100,
+    smokeDetected: true,
+    tiltAngle: 30
+  });
+  assert.equal(clusterIdFromBinCode(101), '1');
+});
+
+test('a null field keeps the previous value for that bin', () => {
+  const merged = applyThingSpeakUpdate(
+    { fillLevelPercentage: 40, smokeDetected: false, tiltAngle: 2 },
+    {
+      entryId: 8,
+      timestamp: new Date('2026-12-04T08:05:00Z'),
+      binCode: 101,
+      clusterCode: null,
+      fillLevelPercentage: null,
+      smokeDetected: true,
+      tiltAngle: null
+    }
   );
-  assert.equal(readings[2].timestamp.toISOString(), '2026-11-09T11:00:18.000Z');
+  assert.deepEqual(merged, { fillLevelPercentage: 40, smokeDetected: true, tiltAngle: 2 });
 });
 
 test('rejects a payload that is not a ThingSpeak feed list', () => {

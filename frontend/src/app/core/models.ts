@@ -14,7 +14,7 @@ export interface Bin extends BinCluster {
   readingStale: boolean;
   fallen: boolean;
   fillLevelPercentage: number | null;
-  gasLevel: number | null;
+  smokeDetected: boolean | null;
   tiltAngle: number | null;
   lastUpdated: string | null;
 }
@@ -22,8 +22,9 @@ export interface Bin extends BinCluster {
 export interface SensorReading {
   id: number;
   binId: string;
+  clusterId: string;
   fillLevelPercentage: number | null;
-  gasLevel: number | null;
+  smokeDetected: boolean | null;
   tiltAngle: number | null;
   timestamp: string;
 }
@@ -34,9 +35,18 @@ export interface Camera extends BinCluster {
   lastEvent: string | null;
 }
 
+export type DetectionEventType =
+  | 'GARBAGE_OUTSIDE_BIN'
+  | 'GARBAGE_CLEARED'
+  | 'GARBAGE_TRUCK_PASS'
+  | 'GARBAGE_TRUCK_STOP'
+  | 'GARBAGE_COLLECTED'
+  | 'GARBAGE_NOT_COLLECTED'
+  | 'GARBAGE_REMAINS_AFTER_TRUCK';
+
 export interface DetectionEvent extends BinCluster {
   eventId: number;
-  eventType: 'GARBAGE_OUTSIDE_BIN' | 'GARBAGE_TRUCK_PASS' | 'GARBAGE_TRUCK_STOP';
+  eventType: DetectionEventType;
   confidence: number | null;
   timestamp: string;
   snapshot: string | null;

@@ -204,7 +204,15 @@ td { color: #3b5351; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .setting-row span, .setting-row label { color: #607572; }
 .setting-row strong { text-align: right; }
 .setting-row select { border: 1px solid #cbd9d6; background: #fff; border-radius: 4px; padding: 7px 9px; color: #213b3a; font-size: 12px; }
-
+.cluster-toggle { display: flex; align-items: baseline; gap: 8px; width: 100%; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.chevron { display: inline-block; transition: transform 0.15s; }
+.chevron.open { transform: rotate(90deg); }
+.cluster-bins { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 13px; }
+.cluster-bins th, .cluster-bins td { padding: 5px 6px; text-align: left; border-bottom: 1px solid rgba(127, 127, 127, 0.2); }
+.row-alert td { color: #c62828; font-weight: 600; }
+.all-good, .down-count { display: inline-flex; align-items: center; gap: 8px; }
+.all-good { color: #2e7d32; }
+.down-count { color: #c62828; }
 @media (prefers-reduced-motion: reduce) {
   .live-dot, .skeleton { animation: none; }
   .kpi, .kpi:hover { transition: none; transform: none; }

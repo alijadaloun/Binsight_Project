@@ -11,7 +11,7 @@ export interface Bin {
   latitude: number | null;
   longitude: number | null;
   fillLevelPercentage: number | null;
-  gasLevel: number | null;
+  smokeDetected: boolean | null;
   tiltAngle: number | null;
   lastUpdated: Date | null;
 }

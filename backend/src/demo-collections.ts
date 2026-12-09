@@ -51,7 +51,7 @@ async function createDemoCollections(): Promise<void> {
       for (const step of scenario.steps) {
         const timestamp = new Date(now - step.hoursAgo * 3_600_000).toISOString();
         if (step.fill !== undefined) {
-          await post('/api/sensor-readings', { bin_id: site.binId, fill_level_percentage: step.fill, gas_level: 3, tilt_angle: 0, timestamp });
+          await post('/api/sensor-readings', { bin_id: site.binId, fill_level_percentage: step.fill, smoke_detected: false, tilt_angle: 0, timestamp });
         } else {
           await post('/api/detection-events', { camera_id: site.cameraId, event_type: step.truck, confidence: 0.92, timestamp });
         }

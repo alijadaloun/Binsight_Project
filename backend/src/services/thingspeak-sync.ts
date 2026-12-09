@@ -1,38 +1,58 @@
-import { findBinById, updateBinStatus } from '../repositories/bin.repository.js';
+import { ensureMonitoredBin, findBinById, updateBinStatus } from '../repositories/bin.repository.js';
 import { createSensorReading, hasSensorReadingAt } from '../repositories/sensor-reading.repository.js';
 import { storedBinStatus } from './thresholds.js';
-import { fetchThingSpeakFeeds } from './thingspeak.js';
+import { applyThingSpeakUpdate, CarriedReading, clusterIdFromBinCode, fetchThingSpeakFeeds } from './thingspeak.js';
 
 export async function syncThingSpeakReadings(): Promise<number> {
   const channelId = process.env.THINGSPEAK_CHANNEL_ID?.trim();
   const readApiKey = process.env.THINGSPEAK_READ_API_KEY?.trim();
-  const binId = process.env.THINGSPEAK_BIN_ID?.trim() || 'BIN_001';
   if (!channelId || !readApiKey) return 0;
 
-  const bin = await findBinById(binId);
-  if (!bin) {
-    console.error(`ThingSpeak sync skipped: ${binId} is not in the database.`);
-    return 0;
-  }
-
   const readings = await fetchThingSpeakFeeds(channelId, readApiKey);
+  const carriedByBin = new Map<string, { latestMs: number; carried: CarriedReading }>();
   let inserted = 0;
+
   for (const reading of readings) {
+    if (reading.binCode === null) continue;
+    // ThingSpeak sends numbers (field4 = 101, field5 = 1); the database uses BIN_101 / CLUSTER_001.
+    const binId = `BIN_${String(reading.binCode).padStart(3, '0')}`;
+    const clusterNumber = reading.clusterCode ?? Number(clusterIdFromBinCode(reading.binCode));
+    const clusterId = `CLUSTER_${String(clusterNumber).padStart(3, '0')}`;
+    await ensureMonitoredBin(binId, clusterId, false);   // never move an existing bin
+
+    let state = carriedByBin.get(binId);
+    if (!state) {
+      const existing = await findBinById(binId);
+      state = {
+        latestMs: existing?.lastUpdated?.getTime() ?? Number.NEGATIVE_INFINITY,
+        carried: {
+          fillLevelPercentage: existing?.fillLevelPercentage ?? null,
+          smokeDetected: existing?.smokeDetected ?? null,
+          tiltAngle: existing?.tiltAngle ?? null
+        }
+      };
+      carriedByBin.set(binId, state);
+    }
+    if (reading.timestamp.getTime() <= state.latestMs) continue;
     if (await hasSensorReadingAt(binId, reading.timestamp)) continue;
+
+    state.carried = applyThingSpeakUpdate(state.carried, reading);
     await createSensorReading({
       binId,
-      fillLevelPercentage: reading.fillLevelPercentage,
-      gasLevel: reading.gasLevel,
-      tiltAngle: reading.tiltAngle,
+      fillLevelPercentage: state.carried.fillLevelPercentage,
+      clusterId,
+      smokeDetected: state.carried.smokeDetected,
+      tiltAngle: state.carried.tiltAngle,
       timestamp: reading.timestamp
     });
+    state.latestMs = reading.timestamp.getTime();
     inserted += 1;
+
+    if (state.carried.fillLevelPercentage != null && state.carried.tiltAngle != null) {
+      await updateBinStatus(binId, storedBinStatus(state.carried.fillLevelPercentage, state.carried.tiltAngle));
+    }
   }
 
-  const current = await findBinById(binId);
-  if (current?.fillLevelPercentage != null && current.tiltAngle != null) {
-    await updateBinStatus(binId, storedBinStatus(current.fillLevelPercentage, current.tiltAngle));
-  }
   return inserted;
 }
 
@@ -49,14 +69,13 @@ export function startThingSpeakSync(): void {
     throw new Error('THINGSPEAK_POLL_SECONDS must be a number of seconds, at least 15.');
   }
 
-  const binId = process.env.THINGSPEAK_BIN_ID?.trim() || 'BIN_001';
   let running = false;
   const tick = async (): Promise<void> => {
     if (running) return;
     running = true;
     try {
       const inserted = await syncThingSpeakReadings();
-      if (inserted > 0) console.log(`ThingSpeak: stored ${inserted} new reading(s) for ${binId}.`);
+      if (inserted > 0) console.log(`ThingSpeak: stored ${inserted} new reading(s).`);
     } catch (error) {
       console.error('ThingSpeak sync failed.', error instanceof Error ? error.message : error);
     } finally {

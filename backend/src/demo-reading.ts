@@ -30,7 +30,7 @@ async function createDemoReading(): Promise<void> {
       body: JSON.stringify({
         bin_id: bins[0].binId,
         fill_level_percentage: fallen ? 35 : 96,
-        gas_level: 7.25,
+        smoke_detected: false,
         tilt_angle: fallen ? 87.5 : 0,
         timestamp: new Date().toISOString()
       }),

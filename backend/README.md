@@ -88,7 +88,7 @@ The hardware team posts fill, gas, and tilt to a ThingSpeak channel. The backend
 polls that channel and stores complete samples on `THINGSPEAK_BIN_ID` (default
 `BIN_001`). Set `THINGSPEAK_CHANNEL_ID`, `THINGSPEAK_READ_API_KEY`, and optionally
 `THINGSPEAK_POLL_SECONDS` (at least 15). Field 1 is fill percentage, field 2 is
-gas, and field 3 is tilt. Empty channel updates are ignored. Each new sample
+gas, and field 3 is tilt. A missing field keeps its last stored value. An update with no fields is ignored. Each new sample
 updates `bins.status` to `FALLEN` when tilt reaches the fallen threshold, otherwise
 `FULL` at or above the fill threshold, otherwise `NORMAL`.
 

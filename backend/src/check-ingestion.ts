@@ -39,11 +39,11 @@ async function checkIngestion(): Promise<void> {
     const unauthorized = await fetch(`${baseUrl}/api/sensor-readings`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bin_id: bins[0].binId, fill_level_percentage: 10,
-        gas_level: 1, tilt_angle: 0, timestamp })
+        smoke_detected: false, tilt_angle: 0, timestamp })
     });
     assert.equal(unauthorized.status, 401);
     const reading = await post('/api/sensor-readings', {
-      bin_id: bins[0].binId, fill_level_percentage: 42.5, gas_level: 7.25,
+      bin_id: bins[0].binId, fill_level_percentage: 42.5, smoke_detected: false,
       tilt_angle: 0, timestamp
     });
     assert.equal(reading.status, 201);
@@ -73,9 +73,9 @@ async function checkIngestion(): Promise<void> {
 
     for (const [path, body, status] of [
       ['/api/sensor-readings', { bin_id: bins[0].binId, fill_level_percentage: 101, timestamp }, 400],
-      ['/api/sensor-readings', { bin_id: bins[0].binId, gas_level: 1, timestamp }, 400],
-      ['/api/sensor-readings', { bin_id: bins[0].binId, gas_level: 1, timestamp: '2026-02-30 10:30:00' }, 400],
-      ['/api/sensor-readings', { bin_id: 'DOES_NOT_EXIST', fill_level_percentage: 10, gas_level: 1, tilt_angle: 0, timestamp }, 404],
+      ['/api/sensor-readings', { bin_id: bins[0].binId, smoke_detected: false, timestamp }, 400],
+      ['/api/sensor-readings', { bin_id: bins[0].binId, smoke_detected: false, timestamp: '2026-02-30 10:30:00' }, 400],
+      ['/api/sensor-readings', { bin_id: 'DOES_NOT_EXIST', fill_level_percentage: 10, smoke_detected: false, tilt_angle: 0, timestamp }, 404], 
       ['/api/detection-events', { camera_id: cameras[0].cameraId, event_type: 'INVALID', timestamp }, 400],
       ['/api/detection-events', { camera_id: cameras[0].cameraId, event_type: 'GARBAGE_OUTSIDE_BIN', timestamp, snapshot: '../private.jpg' }, 400],
       ['/api/detection-events', { camera_id: 'DOES_NOT_EXIST', event_type: 'GARBAGE_OUTSIDE_BIN', timestamp }, 404]

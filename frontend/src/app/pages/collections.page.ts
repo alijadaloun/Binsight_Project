@@ -20,7 +20,7 @@ export const collectionStatusLabels: Record<CollectionStatus, string> = {
 @Component({
   imports: [CommonModule, FormsModule, RouterLink, DurationPipe],
   template: `
-    <div class="page-heading"><div><p class="eyebrow">OPERATIONS</p><h1>Collections</h1><p>Truck pickups matched with bin fill levels over the last 30 days</p></div><span class="refresh-note">Updated every {{ refresh.seconds() }} seconds</span></div>
+    <div class="page-heading"><div><p class="eyebrow">OPERATIONS</p><h1>Collections</h1><p>Truck pickups matched with bin fill levels over the last 30 days</p></div><span class="refresh-note">Next update in {{ refresh.remaining() }}s</span></div>
     @if (loading()) { <div class="message">Loading monitoring data...</div> }
     @else if (error()) { <div class="message error">BinSight cannot be reached right now.</div> }
     @else {

@@ -53,14 +53,14 @@ async function checkBackend(): Promise<void> {
     for (const bin of bins) {
       const [readings] = await databasePool.execute<RowDataPacket[]>(
         `SELECT fill_level_percentage AS fillLevelPercentage,
-                gas_level AS gasLevel, tilt_angle AS tiltAngle, timestamp
+                smoke_detected AS smokeDetected, tilt_angle AS tiltAngle, timestamp
          FROM sensor_readings WHERE bin_id = ?
          ORDER BY timestamp DESC, id DESC LIMIT 1`,
         [bin.binId]
       );
       const latest = readings[0];
       assert.equal(bin.fillLevelPercentage, latest?.fillLevelPercentage ?? null);
-      assert.equal(bin.gasLevel, latest?.gasLevel ?? null);
+      assert.equal(bin.smokeDetected, latest?.smokeDetected ?? null);
       assert.equal(bin.tiltAngle, latest?.tiltAngle ?? null);
       assert.equal(bin.lastUpdated, latest ? latest.timestamp.toISOString() : null);
       assert.equal(bin.readingStale, isReadingStale(latest?.timestamp ?? null));

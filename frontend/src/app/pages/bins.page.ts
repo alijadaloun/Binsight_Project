@@ -8,12 +8,12 @@ import { BinService } from '../core/api.services';
 import { RefreshService } from '../core/refresh.service';
 import { Bin } from '../core/models';
 
-type SortKey = 'binId' | 'clusterId' | 'locationName' | 'fillLevelPercentage' | 'gasLevel' | 'tiltAngle' | 'computedStatus' | 'lastUpdated';
+type SortKey = 'binId' | 'clusterId' | 'locationName' | 'fillLevelPercentage' | 'smokeDetected' | 'tiltAngle' | 'computedStatus' | 'lastUpdated';
 
 @Component({
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
-    <div class="page-heading"><div><p class="eyebrow">MONITORING</p><h1>Bins</h1><p>How full each place is</p></div><span class="refresh-note">Updated every {{ refresh.seconds() }} seconds</span></div>
+    <div class="page-heading"><div><p class="eyebrow">MONITORING</p><h1>Bins</h1><p>How full each place is</p></div><span class="refresh-note">Next update in {{ refresh.remaining() }}s</span></div>
     @if (loading()) { <div class="message">Loading monitoring data...</div> }
     @else if (error()) { <div class="message error">BinSight cannot be reached right now.</div> }
     @else {
@@ -26,9 +26,9 @@ type SortKey = 'binId' | 'clusterId' | 'locationName' | 'fillLevelPercentage' | 
       @if (!bins().length) { <div class="message">No monitoring data available.</div> }
       @else {
         <div class="table-wrap"><table><thead><tr>
-          <th><button (click)="sortBy('locationName')">Place</button></th><th><button (click)="sortBy('computedStatus')">Status</button></th><th><button (click)="sortBy('fillLevelPercentage')">Fill level</button></th><th><button (click)="sortBy('gasLevel')">Odor</button></th><th><button (click)="sortBy('tiltAngle')">Leaning</button></th><th><button (click)="sortBy('lastUpdated')">Last updated</button></th><th>Actions</th>
+          <th><button (click)="sortBy('locationName')">Place</button></th><th><button (click)="sortBy('computedStatus')">Status</button></th><th><button (click)="sortBy('fillLevelPercentage')">Fill level</button></th><th><button (click)="sortBy('smokeDetected')">Smoke</button></th><th><button (click)="sortBy('tiltAngle')">Leaning</button></th><th><button (click)="sortBy('lastUpdated')">Last updated</button></th><th>Actions</th>
         </tr></thead><tbody>
-          @for (bin of visible(); track bin.binId) { <tr><td><a class="strong-link" [routerLink]="['/bins', bin.binId]">{{ bin.locationName ?? 'This bin' }}</a></td><td><span [class]="'status-tag ' + state(bin).toLowerCase()">{{ label(bin) }}</span></td><td><div class="level-cell"><span class="mini-track"><span [style.width.%]="bin.fillLevelPercentage ?? 0" [class]="bin.computedStatus?.toLowerCase() ?? 'unknown'"></span></span>{{ bin.fillLevelPercentage === null ? 'No reading' : (bin.fillLevelPercentage | number:'1.0-1') + '%' }}</div></td><td>{{ bin.gasLevel === null ? 'No reading' : (bin.gasLevel | number:'1.0-1') }}</td><td>{{ bin.tiltAngle === null ? 'No reading' : (bin.tiltAngle | number:'1.0-1') + '°' }}</td><td>{{ bin.lastUpdated ? (bin.lastUpdated | date:'d MMM, HH:mm') : 'No reading' }}</td><td><a [routerLink]="['/bins', bin.binId]">View</a></td></tr> }
+          @for (bin of visible(); track bin.binId) { <tr><td><a class="strong-link" [routerLink]="['/bins', bin.binId]">{{ bin.locationName ?? 'This bin' }}</a></td><td><span [class]="'status-tag ' + state(bin).toLowerCase()">{{ label(bin) }}</span></td><td><div class="level-cell"><span class="mini-track"><span [style.width.%]="bin.fillLevelPercentage ?? 0" [class]="bin.computedStatus?.toLowerCase() ?? 'unknown'"></span></span>{{ bin.fillLevelPercentage === null ? 'No reading' : (bin.fillLevelPercentage | number:'1.0-1') + '%' }}</div></td><td>@if (bin.smokeDetected === null) { No reading } @else if (bin.smokeDetected) { <span class="status-tag critical">Detected</span> } @else { None }</td><td>{{ bin.tiltAngle === null ? 'No reading' : (bin.tiltAngle | number:'1.0-1') + '°' }}</td><td>{{ bin.lastUpdated ? (bin.lastUpdated | date:'d MMM, HH:mm') : 'No reading' }}</td><td><a [routerLink]="['/bins', bin.binId]">View</a></td></tr> }
           @empty { <tr><td colspan="7" class="empty">No matching bins.</td></tr> }
         </tbody></table></div>
       }

@@ -1,8 +1,9 @@
 export interface SensorReading {
   id: number;
   binId: string;
+  clusterId: string;
   fillLevelPercentage: number | null;
-  gasLevel: number | null;
+  smokeDetected: boolean | null;
   tiltAngle: number | null;
   timestamp: Date;
 }
@@ -15,8 +16,9 @@ export interface SensorReadingFilters {
 
 export interface NewSensorReading {
   binId: string;
+  clusterId: string;
   fillLevelPercentage: number | null;
-  gasLevel: number | null;
+  smokeDetected?: boolean | null;
   tiltAngle: number | null;
   timestamp: Date;
 }

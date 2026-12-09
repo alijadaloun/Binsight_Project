@@ -6,10 +6,15 @@ import type { NewSensorReading, SensorReading, SensorReadingFilters } from '../m
 interface SensorReadingRow extends RowDataPacket, SensorReading {}
 
 const selectReading = `
-  SELECT id, bin_id AS binId, fill_level_percentage AS fillLevelPercentage,
-         gas_level AS gasLevel, tilt_angle AS tiltAngle, timestamp
+  SELECT id, bin_id AS binId, cluster_id AS clusterId, fill_level_percentage AS fillLevelPercentage,
+        smoke_detected AS smokeDetected, tilt_angle AS tiltAngle, timestamp
   FROM sensor_readings
 `;
+
+function withSmoke(reading: SensorReading): SensorReading {
+  const value = reading.smokeDetected as boolean | number | null;
+  return { ...reading, smokeDetected: value === null || value === undefined ? null : value === true || value === 1 };
+}
 
 export async function findSensorReadings(filters: SensorReadingFilters): Promise<SensorReading[]> {
   const conditions: string[] = [];
@@ -33,7 +38,7 @@ export async function findSensorReadings(filters: SensorReadingFilters): Promise
     `${selectReading}${where} ORDER BY timestamp DESC, id DESC`,
     parameters
   );
-  return rows;
+  return rows.map(withSmoke);
 }
 
 export async function findBinReadings(binId: string): Promise<SensorReading[]> {
@@ -41,7 +46,7 @@ export async function findBinReadings(binId: string): Promise<SensorReading[]> {
     `${selectReading} WHERE bin_id = ? ORDER BY timestamp ASC, id ASC`,
     [binId]
   );
-  return rows;
+  return rows.map(withSmoke);
 }
 
 export async function hasSensorReadingAt(binId: string, timestamp: Date): Promise<boolean> {
@@ -55,13 +60,24 @@ export async function hasSensorReadingAt(binId: string, timestamp: Date): Promis
 export async function createSensorReading(reading: NewSensorReading): Promise<SensorReading> {
   const [result] = await databasePool.execute<ResultSetHeader>(
     `INSERT INTO sensor_readings
-       (bin_id, fill_level_percentage, gas_level, tilt_angle, timestamp)
-     VALUES (?, ?, ?, ?, ?)`,
-    [reading.binId, reading.fillLevelPercentage, reading.gasLevel, reading.tiltAngle, reading.timestamp]
+       (bin_id, cluster_id, fill_level_percentage, smoke_detected, tilt_angle, timestamp)
+     SELECT b.bin_id, b.cluster_id, ?, ?, ?, ?
+     FROM bins b
+     WHERE b.bin_id = ?`,
+    [
+      reading.fillLevelPercentage ?? null,
+      reading.smokeDetected === null || reading.smokeDetected === undefined ? null : (reading.smokeDetected ? 1 : 0),
+      reading.tiltAngle ?? null,
+      reading.timestamp,
+      reading.binId
+    ]
   );
+  if (result.affectedRows === 0) {
+    throw new Error(`Unknown bin "${reading.binId}": add it to the bins table first.`);
+  }
   const [rows] = await databasePool.execute<SensorReadingRow[]>(
     `${selectReading} WHERE id = ?`, [result.insertId]
   );
   if (!rows[0]) throw new Error('Created sensor reading could not be found.');
-  return rows[0];
+  return withSmoke(rows[0]);
 }

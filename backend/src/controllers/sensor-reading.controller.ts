@@ -38,26 +38,44 @@ export async function listSensorReadings(request: Request, response: Response, n
   }
 }
 
+function optionalSmoke(value: unknown): boolean | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (value === true || value === 1 || value === '1' || value === 'true') return true;
+  if (value === false || value === 0 || value === '0' || value === 'false') return false;
+  throw new HttpError(400, 'smoke_detected must be 0/1 or true/false.');
+}
+
 export async function postSensorReading(request: Request, response: Response, next: NextFunction): Promise<void> {
   try {
     const body = requireObject(request.body);
+    const binId = requireId(body.bin_id, 'bin_id');
+
+    const bin = await findBinById(binId);
+    if (!bin) throw new HttpError(404, 'Bin not found.');
+
+    // cluster_id is optional: the database takes it from the bins table.
+    // If the client sends one, it must match the bin's real cluster.
+    if (body.cluster_id !== undefined) {
+      const clusterId = requireId(body.cluster_id, 'cluster_id');
+      if (clusterId !== bin.clusterId) {
+        throw new HttpError(400, `Bin ${binId} belongs to ${bin.clusterId}, not ${clusterId}.`);
+      }
+    }
+
     const reading: NewSensorReading = {
-      binId: requireId(body.bin_id, 'bin_id'),
+      binId,
+      clusterId: bin.clusterId,
       fillLevelPercentage: optionalNumber(body.fill_level_percentage, 'fill_level_percentage', 0, 100),
-      gasLevel: optionalNumber(body.gas_level, 'gas_level', 0, 9999.99),
+      smokeDetected: optionalSmoke(body.smoke_detected),
       tiltAngle: optionalNumber(body.tilt_angle, 'tilt_angle', -999.99, 999.99),
       timestamp: requireTimestamp(body.timestamp)
-    };
-    if (reading.fillLevelPercentage === null || reading.gasLevel === null || reading.tiltAngle === null) {
-      throw new HttpError(400, 'fill_level_percentage, gas_level, and tilt_angle are all required.');
+    }; 
+    if (reading.fillLevelPercentage === null || reading.smokeDetected === null || reading.tiltAngle === null) {
+      throw new HttpError(400, 'fill_level_percentage, smoke_detected, and tilt_angle are required.');
     }
-    if (!await findBinById(reading.binId)) throw new HttpError(404, 'Bin not found.');
     const created = await createSensorReading(reading);
-    await updateBinStatus(
-      reading.binId,
-      storedBinStatus(reading.fillLevelPercentage, reading.tiltAngle)
-    );
-    response.status(201).json(created);
+    await updateBinStatus(binId, storedBinStatus(reading.fillLevelPercentage, reading.tiltAngle));
+    response.status(201).json(created); 
   } catch (error) {
     next(error);
   }

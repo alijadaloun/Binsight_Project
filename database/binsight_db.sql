@@ -53,6 +53,8 @@ CREATE TABLE bins (
     cluster_id VARCHAR(50) NOT NULL,
     status VARCHAR(20),
 
+    UNIQUE KEY uq_bins_bin_cluster (bin_id, cluster_id),
+
     CONSTRAINT fk_bins_cluster
         FOREIGN KEY (cluster_id)
         REFERENCES bin_clusters(cluster_id)
@@ -61,24 +63,29 @@ CREATE TABLE bins (
 
 -- ============================================================
 -- 5. CREATE SENSOR READINGS TABLE
--- Stores:
---   - ultrasonic fill level
---   - gas reading
---   - IMU tilt angle
---   - timestamp
+-- Stores (one row per reading, from ThingSpeak):
+--   - cluster_id + bin_id   (ThingSpeak field5 + field4)
+--   - ultrasonic fill level (field1)
+--   - smoke detected 0/1    (field2)
+--   - IMU tilt angle        (field3)
+-- The (bin_id, cluster_id) pair must exist in bins, so a reading can never
+-- carry a cluster that its bin does not belong to.
 -- ============================================================
 
 CREATE TABLE sensor_readings (
     id INT AUTO_INCREMENT PRIMARY KEY,
+    cluster_id VARCHAR(50) NOT NULL,
     bin_id VARCHAR(50) NOT NULL,
     fill_level_percentage DECIMAL(5,2),
-    gas_level DECIMAL(6,2),
+    smoke_detected TINYINT(1),
     tilt_angle DECIMAL(5,2),
     timestamp DATETIME NOT NULL,
 
-    CONSTRAINT fk_sensor_readings_bin
-        FOREIGN KEY (bin_id)
-        REFERENCES bins(bin_id)
+    INDEX idx_sensor_readings_bin_time (bin_id, timestamp),
+
+    CONSTRAINT fk_sensor_readings_bin_cluster
+        FOREIGN KEY (bin_id, cluster_id)
+        REFERENCES bins(bin_id, cluster_id)
 );
 
 
@@ -165,12 +172,25 @@ VALUES
 
 
 -- ============================================================
+-- 12. EXAMPLE: HOW THE BACKEND INSERTS ONE THINGSPEAK READING
+-- field5 = cluster, field4 = bin, field1 = fill, field2 = smoke 0/1, field3 = tilt
+-- ============================================================
+
+-- INSERT INTO sensor_readings
+-- (cluster_id, bin_id, fill_level_percentage, smoke_detected, tilt_angle, timestamp)
+-- VALUES ('CLUSTER_001', 'BIN_001', 62.00, 0, 3.00, '2026-12-04 10:43:20');
+
+
+-- ============================================================
 -- 14. BASIC VERIFICATION QUERIES
 -- ============================================================
 
 SELECT * FROM bin_clusters;
 SELECT * FROM bins;
-SELECT * FROM sensor_readings;
+SELECT id, cluster_id, bin_id, fill_level_percentage, smoke_detected,
+       tilt_angle, timestamp
+FROM sensor_readings
+ORDER BY timestamp DESC;
 SELECT * FROM cameras;
 SELECT * FROM detection_events;
 
@@ -206,7 +226,7 @@ SELECT
     bc.latitude,
     bc.longitude,
     sr.fill_level_percentage,
-    sr.gas_level,
+    sr.smoke_detected,
     sr.tilt_angle,
     sr.timestamp
 FROM bins b
