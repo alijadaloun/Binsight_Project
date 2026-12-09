@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import type { RowDataPacket } from 'mysql2';
 import type { Bin } from './models/bin.js';
-import type { Camera } from './models/camera.js';
-import type { DetectionEvent } from './models/detection-event.js';
+import type { Camera, CameraEvent } from './models/camera.js';
 import type { SensorReading } from './models/sensor-reading.js';
 import { isReadingStale } from './services/bin.service.js';
 
@@ -108,23 +107,46 @@ async function checkBackend(): Promise<void> {
       'SELECT COUNT(*) AS count FROM cameras'
     );
     assert.equal(cameras.length, cameraCount[0].count);
-    assert(cameras.every((camera) => camera.clusterId && camera.locationName));
-    console.log('GET /api/cameras: passed');
-
-    const events = await getJson<DetectionEvent[]>(baseUrl, '/api/detection-events');
     const [eventCount] = await databasePool.query<(RowDataPacket & { count: number })[]>(
       'SELECT COUNT(*) AS count FROM detection_events'
     );
-    assert.equal(events.length, eventCount[0].count);
-    for (let index = 1; index < events.length; index++) {
-      assert(events[index - 1].timestamp >= events[index].timestamp);
+    const totalEvents = Number(eventCount[0].count);
+    for (const camera of cameras) {
+      assert(camera.camera_id && camera.cluster_id && camera.location);
+      assert(['ACTIVE', 'IDLE', 'NO_EVENTS'].includes(camera.status));
+      assert.equal(camera.status === 'NO_EVENTS', camera.event_count === 0);
+      assert.equal(camera.last_event_time === null, camera.event_count === 0);
     }
-    if (events.length) {
-      assert.deepEqual(await getJson(baseUrl, `/api/detection-events/${events[0].eventId}`), events[0]);
+    assert.equal(cameras.reduce((sum, camera) => sum + camera.event_count, 0), totalEvents);
+    console.log('GET /api/cameras: passed');
+
+    for (const camera of cameras) {
+      const events = await getJson<CameraEvent[]>(baseUrl, `/api/cameras/${camera.camera_id}/events?limit=100`);
+      assert.equal(events.length, Math.min(camera.event_count, 100));
+      for (let index = 1; index < events.length; index++) {
+        assert(events[index - 1].timestamp >= events[index].timestamp);
+      }
+      assert(events.every((event) => event.snapshot_url === null || event.snapshot_url.startsWith('/snapshots/')));
+      if (events.length) {
+        assert.equal(events[0].timestamp, camera.last_event_time);
+        const after = await getJson<CameraEvent[]>(baseUrl, `/api/cameras/${camera.camera_id}/events?limit=100&before=${events[0].event_id}`);
+        assert.deepEqual(after, events.slice(1, 101));
+      }
     }
+    if (cameras.length) {
+      const id = cameras[0].camera_id;
+      await expectStatus(baseUrl, `/api/cameras/${id}/events?type=GARBAGE_TRUCK_PASS`, 200);
+      await expectStatus(baseUrl, `/api/cameras/${id}/events?type=INVALID`, 400);
+      await expectStatus(baseUrl, `/api/cameras/${id}/events?limit=0`, 400);
+      await expectStatus(baseUrl, `/api/cameras/${id}/events?before=abc`, 400);
+    }
+    await expectStatus(baseUrl, '/api/cameras/DOES_NOT_EXIST/events', 404);
+    console.log('GET /api/cameras/:id/events: passed (order, paging, filters)');
+
     await expectStatus(baseUrl, '/api/detection-events/invalid', 400);
     await expectStatus(baseUrl, '/api/detection-events/999999999', 404);
-    console.log('GET /api/detection-events and /api/detection-events/:id: passed');
+    await expectStatus(baseUrl, '/snapshots/CAM_999_2000-01-01_00-00-00_MISSING.jpg', 404);
+    console.log('GET /api/detection-events/:id and /snapshots: passed');
 
     const summary = await getJson<{
       totalBins: number; normalBins: number; warningBins: number;
@@ -139,7 +161,7 @@ async function checkBackend(): Promise<void> {
     assert.equal(summary.needsCollectionBins, bins.filter((bin) => bin.computedStatus === 'NEEDS_COLLECTION').length);
     assert.equal(summary.criticalBins, bins.filter((bin) => bin.computedStatus === 'CRITICAL').length);
     assert.equal(summary.staleBins, bins.filter((bin) => bin.readingStale).length);
-    assert.equal(summary.totalAiEvents, events.length);
+    assert.equal(summary.totalAiEvents, totalEvents);
     assert.equal(summary.totalCameras, cameras.length);
     assert.equal(summary.activeAiEvents, null);
     assert.equal(summary.onlineCameras, null);

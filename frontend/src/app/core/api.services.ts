@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { Bin, Camera, CollectionAnalysis, DashboardSummary, DetectionEvent, SensorReading } from './models';
+import { Bin, Camera, CameraEvent, CameraEventType, CollectionAnalysis, DashboardSummary, SensorReading } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class BinService {
@@ -32,13 +32,14 @@ export class SensorService {
 export class CameraService {
   private readonly http = inject(HttpClient);
   list(): Observable<Camera[]> { return this.http.get<Camera[]>('/api/cameras'); }
-}
 
-@Injectable({ providedIn: 'root' })
-export class DetectionEventService {
-  private readonly http = inject(HttpClient);
-  list(): Observable<DetectionEvent[]> { return this.http.get<DetectionEvent[]>('/api/detection-events'); }
-  get(id: number): Observable<DetectionEvent> { return this.http.get<DetectionEvent>(`/api/detection-events/${id}`); }
+  // Newest first. "before" continues after that event id (Load more).
+  events(cameraId: string, options: { limit?: number; before?: number; type?: CameraEventType | null } = {}): Observable<CameraEvent[]> {
+    let params = new HttpParams().set('limit', options.limit ?? 20);
+    if (options.before !== undefined) params = params.set('before', options.before);
+    if (options.type) params = params.set('type', options.type);
+    return this.http.get<CameraEvent[]>(`/api/cameras/${encodeURIComponent(cameraId)}/events`, { params });
+  }
 }
 
 @Injectable({ providedIn: 'root' })

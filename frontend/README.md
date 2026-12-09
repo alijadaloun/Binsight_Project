@@ -11,15 +11,16 @@ mock dataset.
 3. From this folder, run `npm.cmd install` and `npm.cmd start`.
 4. Open `http://localhost:4200/`.
 
-The Angular dev server proxies `/api` to `http://localhost:3000` using
+The Angular dev server proxies `/api` and `/snapshots` (event photos) to `http://localhost:3000` using
 `proxy.conf.json`. Change the proxy target if the backend `PORT` differs.
 No MySQL credentials belong in this folder.
 
 ## Views
 
-`/dashboard`, `/bins`, `/bins/:id`, `/map`, `/cameras`,
-`/detection-events`, and `/settings` are routed standalone components.
-The dashboard, bins, cameras, and events refresh every 30 seconds by default.
+`/dashboard`, `/bins`, `/bins/:id`, `/map`, `/cameras`, `/collections`, and
+`/settings` are routed standalone components. On `/cameras`, each row opens a
+panel with that camera's events: photo, type, Beirut time, confidence, and objects.
+The dashboard, bins, and cameras refresh every 30 seconds by default.
 The interval can be changed to 15 or 60 seconds in Settings and is stored in
 the browser. API failures show a connection message.
 Readings older than 24 hours are labeled stale by default and excluded from

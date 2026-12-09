@@ -3,16 +3,8 @@ import type { NextFunction, Request, Response } from 'express';
 import { HttpError } from '../middleware/http-error.js';
 import type { NewDetectionEvent } from '../models/detection-event.js';
 import { cameraExists } from '../repositories/camera.repository.js';
-import { createDetectionEvent, findAllDetectionEvents, findDetectionEventById } from '../repositories/detection-event.repository.js';
+import { createDetectionEvent, findDetectionEventById } from '../repositories/detection-event.repository.js';
 import { optionalNumber, requireId, requireObject, requireTimestamp } from './ingestion-validation.js';
-
-export async function listDetectionEvents(_request: Request, response: Response, next: NextFunction): Promise<void> {
-  try {
-    response.json(await findAllDetectionEvents());
-  } catch (error) {
-    next(error);
-  }
-}
 
 export async function showDetectionEvent(request: Request<{ id: string }>, response: Response, next: NextFunction): Promise<void> {
   try {

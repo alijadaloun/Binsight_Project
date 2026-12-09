@@ -29,28 +29,28 @@ export interface SensorReading {
   timestamp: string;
 }
 
-export interface Camera extends BinCluster {
-  cameraId: string;
-  status: string | null;
-  lastEvent: string | null;
+// The Pi sends events, not heartbeats: ACTIVE means an event in the last 24 hours.
+export type CameraStatus = 'ACTIVE' | 'IDLE' | 'NO_EVENTS';
+
+export interface Camera {
+  camera_id: string;
+  cluster_id: string;
+  location: string | null;
+  status: CameraStatus;
+  last_event_time: string | null;
+  last_event_type: CameraEventType | null;
+  event_count: number;
 }
 
-export type DetectionEventType =
-  | 'GARBAGE_OUTSIDE_BIN'
-  | 'GARBAGE_CLEARED'
-  | 'GARBAGE_TRUCK_PASS'
-  | 'GARBAGE_TRUCK_STOP'
-  | 'GARBAGE_COLLECTED'
-  | 'GARBAGE_NOT_COLLECTED'
-  | 'GARBAGE_REMAINS_AFTER_TRUCK';
+export type CameraEventType = 'GARBAGE_OUTSIDE_BIN' | 'GARBAGE_TRUCK_PASS' | 'GARBAGE_TRUCK_STOP';
 
-export interface DetectionEvent extends BinCluster {
-  eventId: number;
-  eventType: DetectionEventType;
+export interface CameraEvent {
+  event_id: number;
+  event_type: CameraEventType;
   confidence: number | null;
+  objects_detected: number | null;
   timestamp: string;
-  snapshot: string | null;
-  cameraId: string;
+  snapshot_url: string | null;
 }
 
 export type CollectionStatus = 'CONFIRMED' | 'INCOMPLETE' | 'PENDING' | 'MISSED' | 'OVERDUE';

@@ -8,7 +8,7 @@ Node.js, TypeScript, Express, and MySQL API for the supplied `binsightdb` schema
 2. Create `.env` from `.env.example` and enter your database connection settings.
    An explicitly empty `DB_PASSWORD` is accepted for local accounts that use no password.
    Set `INGEST_API_KEY` to a random value of at least 32 characters before using
-   either POST route from an SMS receiver or AI service. Do not put it in Angular.
+   either POST route from a sensor gateway or AI service. Do not put it in Angular.
 3. Run `npm.cmd install` on Windows (or `npm install` on other platforms).
 4. Run `npm.cmd run build`.
 5. Run `npm.cmd run check:backend` to verify the database and read endpoints.
@@ -37,12 +37,18 @@ set `HOST` only behind an authenticated HTTPS reverse proxy. `.env` is ignored b
 - `GET /api/sensor-readings`: returns newest readings first. Optional `bin_id`,
   `from`, and `to` query parameters filter the result. Dates use ISO format;
   invalid filters return 400.
-- `GET /api/cameras`: returns cameras with cluster locations and the most recent
-  event timestamp. `status` is null because the schema has no online status.
-- `GET /api/detection-events`: returns events newest first with camera and
-  cluster information. `snapshot` is a filename, not a public image URL.
-- `GET /api/detection-events/:id`: returns one event; invalid IDs return 400
-  and unknown IDs return 404.
+- `GET /api/cameras`: returns `[{ camera_id, cluster_id, location, status,
+  last_event_time, last_event_type, event_count }]`. The Pi sends events, not
+  heartbeats, so `status` is `ACTIVE` (an event in the last 24 hours), `IDLE`
+  (an older event) or `NO_EVENTS`.
+- `GET /api/cameras/:id/events?limit=20&before=<event_id>&type=<event_type>`:
+  that camera's events, newest first: `[{ event_id, event_type, confidence,
+  objects_detected, timestamp, snapshot_url }]`. `limit` is 1-100 (default 20).
+  `before` continues after that event (for "Load more"). `type` is optional.
+  `snapshot_url` is `/snapshots/<snapshot>`, or null when there is no snapshot.
+  Unknown cameras return 404; invalid parameters return 400.
+- `GET /api/detection-events/:id`: returns one event (the `Location` of a POST);
+  invalid IDs return 400 and unknown IDs return 404.
 - `GET /api/dashboard/summary`: returns computed bin status counts, total event
   count, total camera count, and the newest reading/event timestamp.
   `activeAiEvents` and `onlineCameras` are null because the schema does not
@@ -61,8 +67,8 @@ readings, and closes its temporary HTTP server and database connections afterwar
 ## Write Endpoints
 
 All POST routes require `Authorization: Bearer <INGEST_API_KEY>` and accept JSON.
-The sensor and camera routes use the report's snake_case field names; the SMS
-gateway route accepts `sender` and `text`. If the key is unset, writes return 503.
+The sensor and camera routes use the report's snake_case field names. If the key
+is unset, writes return 503.
 Invalid credentials return 401. The routes return
 the created record with HTTP 201. Unknown bin/camera IDs return 404; malformed
 values return 400. Timestamps accept `YYYY-MM-DD HH:mm:ss` in the server's local
@@ -82,6 +88,35 @@ upload/storage are separate integrations.
 The ingestion key protects machine-to-machine writes only. The read-only
 dashboard has no user authentication yet; add that and HTTPS before deployment.
 
+## Event photos (Pi → backend)
+
+The Pi uploads each event's photo separately from the ThingSpeak entry:
+
+    POST /api/snapshots/<filename>
+    Content-Type: image/jpeg
+    X-API-Key: <SNAPSHOT_KEY>
+    <raw JPEG bytes, not multipart or JSON>
+
+- A wrong or missing key returns 401 (503 if `SNAPSHOT_KEY` is not set, or is under 32 characters).
+- The file name must match `CAM_001_2026-12-09_12-00-00_GARBAGE_OUTSIDE_BIN.jpg`
+  (`^CAM_\d{3}_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_[A-Z_]+\.jpg$`), otherwise 400.
+- Over 5 MB returns 413; another content type returns 415; a body that is not a JPEG returns 400.
+- The photo is saved as `uploads/snapshots/<filename>` (or `SNAPSHOT_DIR`), replacing
+  any earlier upload, because the Pi may retry. Success returns 201.
+- `GET /snapshots/<filename>` serves the saved photos.
+
+The photo can arrive a few seconds before or after the event is synced from ThingSpeak.
+Events never wait for their photo; the dashboard shows "No photo yet" and picks the
+photo up on a later refresh.
+
+Test:
+
+    curl -X POST -H "Content-Type: image/jpeg" -H "X-API-Key: <key>" --data-binary @test.jpg http://<backend>:3000/api/snapshots/CAM_001_2026-12-09_12-00-00_GARBAGE_OUTSIDE_BIN.jpg
+
+The Pi must reach the backend over the network, so set `HOST=0.0.0.0` and allow the
+port through the firewall. That also exposes the read-only API, which has no user
+login yet: keep it to the local network.
+
 ## ThingSpeak sensor feed
 
 The hardware team posts fill, gas, and tilt to a ThingSpeak channel. The backend
@@ -94,43 +129,26 @@ updates `bins.status` to `FALLEN` when tilt reaches the fallen threshold, otherw
 
 The channel write key stays with the hardware team. Do not put it in `.env` or Angular.
 
-## Android SMS Gateway (One Cluster)
+## ThingSpeak camera feed
 
-An Android forwarding app receives SMS on your existing phone and sends an HTTP
-POST to `POST /api/sms/ingest`. The backend does not poll a phone number or
-mobile network. Pick an app that can send a custom JSON body and an
-`Authorization` header; its exact setup depends on the app.
+The Pi posts YOLO detections to a separate ThingSpeak channel. Set
+`THINGSPEAK_CAMERA_CHANNEL_ID` and `THINGSPEAK_CAMERA_READ_API_KEY` to poll it on the
+same `THINGSPEAK_POLL_SECONDS` interval. Each entry becomes one `detection_events` row:
 
-1. In MySQL Workbench, select `binsightdb` and run `sql/sms-ingest-receipts.sql`
-   once. It creates the receipt table used to prevent duplicate inserts.
-2. Set `SMS_SENDER_NUMBER` in `.env` to the exact sender number shown by the
-   forwarding app (including the country code), and `SMS_CLUSTER_ID` to its
-   existing `cluster_id` in MySQL. `INGEST_API_KEY` must also be set to at
-   least 32 random characters. Restart the backend after changing `.env`.
-3. Configure the Android app to forward only messages from the cluster SIM:
-   `POST https://<your-secure-backend-host>/api/sms/ingest`,
-   `Content-Type: application/json`, and
-   `Authorization: Bearer <INGEST_API_KEY>`. The JSON body must have two fields:
+| ThingSpeak       | Column                | Rule |
+|------------------|-----------------------|------|
+| field1           | `event_type`          | 1 `GARBAGE_OUTSIDE_BIN`, 2 `GARBAGE_TRUCK_PASS`, 3 `GARBAGE_TRUCK_STOP`; any other code is skipped |
+| field2           | `confidence`          | 0 to 1; anything else is stored as null |
+| field3           | `camera_id`           | `CAM_` + 3-digit number (1 is `CAM_001`); an unknown camera is skipped |
+| field4           | (none)                | `CLUSTER_` + 3-digit number; a mismatch with the camera's cluster is logged as a warning, and the event is still stored |
+| field5           | `objects_detected`    | whole number, else null |
+| status           | `snapshot`            | file name only: a URL or path is cut to its file name; invalid names become null (fetched with `status=true`) |
+| created_at (UTC) | `timestamp`           | stored in server local time, like sensor readings |
+| entry_id         | `thingspeak_entry_id` | `UNIQUE`; `INSERT IGNORE` skips entries already stored |
 
-   ```json
-   {"sender":"+961XXXXXXXX","text":"BIN_001,96,7.25,0,2026-09-30T12:00:00Z"}
-   ```
-
-   The SMS itself contains one line per bin:
-   `bin_id,fill_level_percentage,gas_level,tilt_angle,timestamp`. Use a
-   timezone-qualified ISO timestamp. Multiple bins can use newline-separated
-   lines, but check SMS segment size and cost on the chosen network.
-4. A successful first delivery returns HTTP 201 with `readingsCreated`; a
-   retry of identical sender/text returns HTTP 200 with `duplicate: true`.
-   Invalid sender, bin, or readings are rejected without inserting anything.
-   Run `npm.cmd run test:sms` to check the SMS parser without MySQL.
-
-The server defaults to `127.0.0.1`, which a phone cannot reach. Use an
-authenticated HTTPS reverse proxy or secure tunnel for the Android app. Do
-not expose MySQL or send the ingestion key inside an SMS. A sender number is
-an allowlist check, not proof that the SMS is genuine; protect the forwarded
-HTTP request with the key and HTTPS. This initial integration supports one
-registered cluster SIM; additional clusters need a sender-to-cluster registry.
+The event's cluster and bins come from `cameras` → `bin_clusters` / `bins`, so
+`detection_events` has no cluster column. For an existing database, run `../database/migrate_detection_events.sql`
+once to add the two columns. Run `npm.cmd run test:camera` for the mapping tests.
 
 The schema source is `../database/binsight_db.sql`. Its initialization script
 drops existing tables: do not rerun it against an existing populated database

@@ -107,7 +107,11 @@ CREATE TABLE cameras (
 -- ============================================================
 -- 7. CREATE DETECTION EVENTS TABLE
 -- Events generated from:
--- Camera -> RTSP -> OpenCV -> YOLO -> JSON -> MySQL
+-- Camera -> RTSP -> OpenCV -> YOLO -> ThingSpeak camera channel -> backend -> MySQL
+--   field1 = event code, field2 = confidence, field3 = camera (1 = CAM_001),
+--   field4 = cluster (checked against the camera), field5 = objects detected,
+--   status = snapshot file name, entry_id = thingspeak_entry_id.
+-- The event's cluster and bins come from cameras -> bin_clusters / bins.
 -- ============================================================
 
 CREATE TABLE detection_events (
@@ -117,6 +121,12 @@ CREATE TABLE detection_events (
     confidence DECIMAL(4,2),
     timestamp DATETIME NOT NULL,
     snapshot VARCHAR(255),
+    -- Each sync re-reads the same feed entries; UNIQUE stops duplicates.
+    thingspeak_entry_id INT NULL UNIQUE,
+    objects_detected INT NULL,
+
+    -- The Cameras page lists one camera's events, newest first.
+    INDEX idx_det_camera_time (camera_id, timestamp),
 
     CONSTRAINT fk_detection_events_camera
         FOREIGN KEY (camera_id)
@@ -158,17 +168,10 @@ VALUES
 
 
 -- ============================================================
--- 11. INSERT SAMPLE DETECTION EVENTS FOR THE LIVE CAMERA
+-- 11. DETECTION EVENTS
+-- No sample rows: the backend inserts events from the ThingSpeak camera
+-- channel, and the Pi uploads each photo to POST /api/snapshots/:filename.
 -- ============================================================
-
-INSERT INTO detection_events
-(camera_id, event_type, confidence, timestamp, snapshot)
-VALUES
-('CAM_001', 'GARBAGE_OUTSIDE_BIN', 0.91, '2026-09-23 08:15:00',
- 'CAM_001_2026-09-23_08-15-00.jpg'),
-
-('CAM_001', 'GARBAGE_TRUCK_STOP', 0.93, '2026-09-23 10:05:00',
- 'CAM_001_2026-09-23_10-05-00.jpg');
 
 
 -- ============================================================
@@ -254,6 +257,7 @@ SELECT
     de.confidence,
     de.timestamp,
     de.snapshot,
+    de.objects_detected,
     c.camera_id,
     bc.cluster_id,
     bc.location_name,

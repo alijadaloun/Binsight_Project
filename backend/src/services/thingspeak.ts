@@ -80,12 +80,21 @@ export function clusterIdFromBinCode(binCode: number): string {
   return code.length > 2 ? code.slice(0, -2) : code;
 }
 
-export async function fetchThingSpeakFeeds(channelId: string, readApiKey: string): Promise<ThingSpeakReading[]> {
+// Reads the latest 100 entries of a channel. includeStatus adds each entry's status
+// text, which ThingSpeak leaves out unless status=true is asked for.
+export async function fetchThingSpeakChannel(
+  channelId: string, readApiKey: string, includeStatus = false
+): Promise<unknown> {
   const url = new URL(`https://api.thingspeak.com/channels/${encodeURIComponent(channelId)}/feeds.json`);
   url.searchParams.set('api_key', readApiKey);
   url.searchParams.set('results', '100');
+  if (includeStatus) url.searchParams.set('status', 'true');
 
   const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error(`ThingSpeak returned HTTP ${response.status}.`);
-  return parseThingSpeakFeeds(await response.json());
+  return response.json();
+}
+
+export async function fetchThingSpeakFeeds(channelId: string, readApiKey: string): Promise<ThingSpeakReading[]> {
+  return parseThingSpeakFeeds(await fetchThingSpeakChannel(channelId, readApiKey));
 }
