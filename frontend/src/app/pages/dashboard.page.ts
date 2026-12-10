@@ -121,7 +121,7 @@ export class DashboardPage {
     { key: 'fallen', label: 'Tipped over' },
     { key: 'stale', label: 'No recent reading' }
   ];
-  readonly fullAt = computed(() => this.summary()?.fullFillPercentage ?? 70);
+  readonly fullAt = computed(() => this.summary()?.fullFillPercentage ?? 80);
   readonly primary = computed(() => this.bins().reduce<Bin | null>((latest, bin) => {
     if (!latest?.lastUpdated) return bin;
     if (!bin.lastUpdated) return latest;

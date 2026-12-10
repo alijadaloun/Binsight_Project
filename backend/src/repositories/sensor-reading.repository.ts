@@ -13,7 +13,8 @@ const selectReading = `
 
 function withSmoke(reading: SensorReading): SensorReading {
   const value = reading.smokeDetected as boolean | number | null;
-  return { ...reading, smokeDetected: value === null || value === undefined ? null : value === true || value === 1 };
+  const tilt = reading.tiltAngle === null || reading.tiltAngle === undefined ? null : Math.abs(Number(reading.tiltAngle));
+  return { ...reading, tiltAngle: tilt, smokeDetected: value === null || value === undefined ? null : value === true || value === 1 };
 }
 
 export async function findSensorReadings(filters: SensorReadingFilters): Promise<SensorReading[]> {

@@ -1,4 +1,5 @@
-export type ComputedBinStatus = 'NORMAL' | 'WARNING' | 'NEEDS_COLLECTION' | 'CRITICAL';
+// Two fill states only: FULL at or above the full threshold (80%), NORMAL below it.
+export type ComputedBinStatus = 'NORMAL' | 'FULL';
 
 export interface BinCluster {
   clusterId: string;
@@ -77,9 +78,7 @@ export interface CollectionAnalysis {
 export interface DashboardSummary {
   totalBins: number;
   normalBins: number;
-  warningBins: number;
-  needsCollectionBins: number;
-  criticalBins: number;
+  fullBins: number;
   staleBins: number;
   fallenBins: number;
   totalAiEvents: number;

@@ -7,9 +7,7 @@ import { fallenTiltDegrees, fullFillPercentage } from './thresholds.js';
 interface DashboardSummary {
   totalBins: number;
   normalBins: number;
-  warningBins: number;
-  needsCollectionBins: number;
-  criticalBins: number;
+  fullBins: number;
   staleBins: number;
   fallenBins: number;
   totalAiEvents: number;
@@ -41,7 +39,7 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
     `)
   ]);
 
-  const counts = { NORMAL: 0, WARNING: 0, NEEDS_COLLECTION: 0, CRITICAL: 0 };
+  const counts = { NORMAL: 0, FULL: 0 };
   for (const bin of bins) {
     if (bin.computedStatus) counts[bin.computedStatus] += 1;
   }
@@ -49,9 +47,7 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
   return {
     totalBins: bins.length,
     normalBins: counts.NORMAL,
-    warningBins: counts.WARNING,
-    needsCollectionBins: counts.NEEDS_COLLECTION,
-    criticalBins: counts.CRITICAL,
+    fullBins: counts.FULL,
     staleBins: bins.filter((bin) => bin.readingStale).length,
     fallenBins: bins.filter((bin) => bin.fallen).length,
     totalAiEvents: summaryRows[0].totalAiEvents,

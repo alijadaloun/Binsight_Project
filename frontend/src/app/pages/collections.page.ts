@@ -42,7 +42,7 @@ export const collectionStatusLabels: Record<CollectionStatus, string> = {
             <td>{{ record.fillBefore | number:'1.0-0' }}% → {{ record.fillAfter === null ? '?' : (record.fillAfter | number:'1.0-0') + '%' }}</td>
             <td>{{ record.responseMinutes | duration }}@if (record.status === 'OVERDUE') { <small class="muted-note">so far</small> }</td>
           </tr>
-        } @empty { <tr><td colspan="7" class="empty">No collection records. Records appear when a camera sees a truck at a bin that is 70% full or more.</td></tr> }
+        } @empty { <tr><td colspan="7" class="empty">No collection records. Records appear when a camera sees a truck at a bin that is 80% full or more.</td></tr> }
       </tbody></table></div>
     }
   `

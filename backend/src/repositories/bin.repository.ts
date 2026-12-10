@@ -30,7 +30,9 @@ const binsWithLatestReadingQuery = `
 
 function withSmoke(bin: Omit<Bin, 'computedStatus' | 'readingStale' | 'fallen'>): Omit<Bin, 'computedStatus' | 'readingStale' | 'fallen'> {
   const value = bin.smokeDetected as boolean | number | null;
-  return { ...bin, smokeDetected: value === null || value === undefined ? null : value === true || value === 1 };
+  // Tilt is shown as a positive angle from upright: -45 and 45 both mean 45° over.
+  const tilt = bin.tiltAngle === null || bin.tiltAngle === undefined ? null : Math.abs(Number(bin.tiltAngle));
+  return { ...bin, tiltAngle: tilt, smokeDetected: value === null || value === undefined ? null : value === true || value === 1 };
 }
 
 export async function ensureMonitoredBin(binId: string, clusterId: string, updateCluster: boolean): Promise<void> {

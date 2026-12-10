@@ -90,9 +90,7 @@ export class BinDetailPage {
 
   statusLabel(bin: Bin): string {
     if (bin.computedStatus === 'NORMAL') return 'Below capacity';
-    if (bin.computedStatus === 'WARNING') return 'Getting full';
-    if (bin.computedStatus === 'NEEDS_COLLECTION') return 'Needs collection';
-    if (bin.computedStatus === 'CRITICAL') return 'Almost overflowing';
+    if (bin.computedStatus === 'FULL') return 'Full';
     return 'No reading yet';
   }
 

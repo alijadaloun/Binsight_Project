@@ -11,19 +11,16 @@ function readBounded(name: string, fallback: number, min: number, max: number): 
 }
 
 // A bin at or above this fill percentage is full and needs collection.
-export const fullFillPercentage = readBounded('FULL_FILL_PERCENTAGE', 70, 1, 100);
+export const fullFillPercentage = readBounded('FULL_FILL_PERCENTAGE', 80, 1, 100);
 
-// Tilt from upright, in degrees, at which the bin is stored and shown as fallen.
+// Tilt from upright, in degrees (sensors send the absolute value), at which the bin is stored and shown as fallen.
 export const fallenTiltDegrees = readBounded('FALLEN_TILT_DEGREES', 45, 1, 180);
 
 export type StoredBinStatus = 'NORMAL' | 'FULL' | 'FALLEN';
 
 export function calculateStatus(fillLevelPercentage: number | null): ComputedBinStatus | null {
   if (fillLevelPercentage === null) return null;
-  if (fillLevelPercentage < fullFillPercentage) return 'NORMAL';
-  if (fillLevelPercentage < 85) return 'WARNING';
-  if (fillLevelPercentage < 95) return 'NEEDS_COLLECTION';
-  return 'CRITICAL';
+  return fillLevelPercentage >= fullFillPercentage ? 'FULL' : 'NORMAL';
 }
 
 export function storedBinStatus(fillLevelPercentage: number, tiltAngle: number): StoredBinStatus {

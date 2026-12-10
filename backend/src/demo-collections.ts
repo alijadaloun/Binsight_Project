@@ -10,7 +10,7 @@ interface Step { hoursAgo: number; fill?: number; truck?: 'GARBAGE_TRUCK_STOP' |
 const scenarios: { name: string; steps: Step[] }[] = [
   { name: 'confirmed', steps: [{ hoursAgo: 8, fill: 40 }, { hoursAgo: 6, fill: 65 }, { hoursAgo: 4, fill: 85 },
     { hoursAgo: 3, truck: 'GARBAGE_TRUCK_STOP' }, { hoursAgo: 2.5, fill: 5 }] },
-  { name: 'missed', steps: [{ hoursAgo: 5, fill: 70 }, { hoursAgo: 4, truck: 'GARBAGE_TRUCK_PASS' }, { hoursAgo: 1, fill: 90 }] },
+  { name: 'missed', steps: [{ hoursAgo: 5, fill: 85 }, { hoursAgo: 4, truck: 'GARBAGE_TRUCK_PASS' }, { hoursAgo: 1, fill: 90 }] },
   { name: 'incomplete', steps: [{ hoursAgo: 3, fill: 88 }, { hoursAgo: 2, truck: 'GARBAGE_TRUCK_STOP' }, { hoursAgo: 1.5, fill: 80 }] },
   { name: 'overdue', steps: [{ hoursAgo: 10, fill: 62 }, { hoursAgo: 1, fill: 92 }] }
 ];

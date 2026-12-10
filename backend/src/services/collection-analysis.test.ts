@@ -15,7 +15,7 @@ const truck = (eventType: string, hours: number, clusterId = 'C1') =>
 test('confirms a stop when the bin empties and measures time since it became full', () => {
   const { records, summary } = analyzeCollections(
     [bin('B1')],
-    [reading('B1', 40, 8), reading('B1', 75, 6), reading('B1', 85, 4), reading('B1', 5, 2.5)],
+    [reading('B1', 40, 8), reading('B1', 80, 6), reading('B1', 85, 4), reading('B1', 5, 2.5)],
     [truck('GARBAGE_TRUCK_STOP', 3)],
     now, 6
   );
@@ -40,7 +40,7 @@ test('marks stops as incomplete or pending based on the next reading', () => {
 test('reports a truck pass at a full bin as missed, but ignores bins below capacity', () => {
   const { records, summary } = analyzeCollections(
     [bin('B1'), bin('B2')],
-    [reading('B1', 70, 5), reading('B2', 30, 5)],
+    [reading('B1', 80, 5), reading('B2', 30, 5)],
     [truck('GARBAGE_TRUCK_PASS', 4), truck('GARBAGE_TRUCK_PASS', 3)],
     now, 6
   );
@@ -54,8 +54,8 @@ test('flags bins full past the limit with no stop as overdue', () => {
   const { records } = analyzeCollections(
     [bin('B1'), bin('B2', 'C2'), bin('B3', 'C3'), { ...bin('B4', 'C4'), readingStale: true }],
     [
-      reading('B1', 75, 10), reading('B1', 92, 1),
-      reading('B2', 70, 3),
+      reading('B1', 80, 10), reading('B1', 92, 1),
+      reading('B2', 80, 3),
       reading('B3', 90, 9), reading('B3', 95, 1),
       reading('B4', 99, 30)
     ],

@@ -21,7 +21,7 @@ type SortKey = 'binId' | 'clusterId' | 'locationName' | 'fillLevelPercentage' | 
     @else {
       <div class="toolbar">
         <label class="search-field"><span>Search</span><input type="search" placeholder="Search by place" [ngModel]="search()" (ngModelChange)="search.set($event)" /></label>
-        <label><span>Status</span><select [ngModel]="status()" (ngModelChange)="status.set($event)"><option value="">All statuses</option><option value="NORMAL">Below capacity</option><option value="WARNING">Getting full</option><option value="NEEDS_COLLECTION">Needs collection</option><option value="CRITICAL">Almost overflowing</option><option value="FALLEN">Tipped over</option><option value="STALE">No recent reading</option><option value="UNKNOWN">No reading yet</option></select></label>
+        <label><span>Status</span><select [ngModel]="status()" (ngModelChange)="status.set($event)"><option value="">All statuses</option><option value="NORMAL">Below capacity</option><option value="FULL">Full</option><option value="FALLEN">Tipped over</option><option value="STALE">No recent reading</option><option value="UNKNOWN">No reading yet</option></select></label>
         <label><span>Area</span><select [ngModel]="cluster()" (ngModelChange)="cluster.set($event)"><option value="">All areas</option>@for (id of clusters(); track id) { <option [value]="id">{{ areaName(id) }}</option> }</select></label>
         <span class="result-count">{{ visible().length }} of {{ bins().length }} bins</span>
       </div>
@@ -109,9 +109,7 @@ export class BinsPage {
   label(bin: Bin): string {
     const state = this.state(bin);
     if (state === 'NORMAL') return 'Below capacity';
-    if (state === 'WARNING') return 'Getting full';
-    if (state === 'NEEDS_COLLECTION') return 'Needs collection';
-    if (state === 'CRITICAL') return 'Almost overflowing';
+    if (state === 'FULL') return 'Full';
     if (state === 'FALLEN') return 'Tipped over';
     if (state === 'STALE') return 'No recent reading';
     return 'No reading yet';

@@ -55,7 +55,7 @@ export class FillTrend implements AfterViewInit, OnDestroy {
   readonly readings = input.required<SensorReading[]>();
   readonly clusters = input.required<ClusterInfo[]>();
   readonly days = input(14);
-  readonly fullAt = input(70);
+  readonly fullAt = input(80);
   readonly mode = signal<Mode>('day');
   readonly hidden = signal<ReadonlySet<string>>(new Set());
   readonly legend = signal<{ id: string; name: string; color: string }[]>([]);

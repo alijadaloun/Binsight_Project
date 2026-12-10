@@ -6,6 +6,7 @@ import type { Bin } from './models/bin.js';
 import type { Camera, CameraEvent } from './models/camera.js';
 import type { SensorReading } from './models/sensor-reading.js';
 import { isReadingStale } from './services/bin.service.js';
+import { fullFillPercentage } from './services/thresholds.js';
 
 async function getJson<T>(baseUrl: string, path: string): Promise<T> {
   const response = await fetch(`${baseUrl}${path}`, { signal: AbortSignal.timeout(15000) });
@@ -64,8 +65,7 @@ async function checkBackend(): Promise<void> {
       assert.equal(bin.lastUpdated, latest ? latest.timestamp.toISOString() : null);
       assert.equal(bin.readingStale, isReadingStale(latest?.timestamp ?? null));
       const fill = bin.fillLevelPercentage;
-      const expectedStatus = fill === null ? null : fill >= 95 ? 'CRITICAL'
-        : fill >= 85 ? 'NEEDS_COLLECTION' : fill >= 70 ? 'WARNING' : 'NORMAL';
+      const expectedStatus = fill === null ? null : fill >= fullFillPercentage ? 'FULL' : 'NORMAL';
       assert.equal(bin.computedStatus, expectedStatus);
     }
 
@@ -149,17 +149,14 @@ async function checkBackend(): Promise<void> {
     console.log('GET /api/detection-events/:id and /snapshots: passed');
 
     const summary = await getJson<{
-      totalBins: number; normalBins: number; warningBins: number;
-      needsCollectionBins: number; criticalBins: number;
+      totalBins: number; normalBins: number; fullBins: number;
       staleBins: number;
       totalAiEvents: number; activeAiEvents: null;
       totalCameras: number; onlineCameras: null; lastUpdated: string | null;
     }>(baseUrl, '/api/dashboard/summary');
     assert.equal(summary.totalBins, bins.length);
     assert.equal(summary.normalBins, bins.filter((bin) => bin.computedStatus === 'NORMAL').length);
-    assert.equal(summary.warningBins, bins.filter((bin) => bin.computedStatus === 'WARNING').length);
-    assert.equal(summary.needsCollectionBins, bins.filter((bin) => bin.computedStatus === 'NEEDS_COLLECTION').length);
-    assert.equal(summary.criticalBins, bins.filter((bin) => bin.computedStatus === 'CRITICAL').length);
+    assert.equal(summary.fullBins, bins.filter((bin) => bin.computedStatus === 'FULL').length);
     assert.equal(summary.staleBins, bins.filter((bin) => bin.readingStale).length);
     assert.equal(summary.totalAiEvents, totalEvents);
     assert.equal(summary.totalCameras, cameras.length);

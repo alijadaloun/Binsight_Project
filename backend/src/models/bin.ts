@@ -1,4 +1,5 @@
-export type ComputedBinStatus = 'NORMAL' | 'WARNING' | 'NEEDS_COLLECTION' | 'CRITICAL';
+// Only two fill states: full (at or above FULL_FILL_PERCENTAGE) or not.
+export type ComputedBinStatus = 'NORMAL' | 'FULL';
 
 export interface Bin {
   binId: string;
