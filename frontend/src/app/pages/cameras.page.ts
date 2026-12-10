@@ -6,12 +6,14 @@ import { CameraService } from '../core/api.services';
 import { Camera, CameraStatus } from '../core/models';
 import { RefreshService } from '../core/refresh.service';
 import { CameraEventsPanel } from '../shared/camera-events-panel';
+import { ClusterLink } from '../shared/cluster-link';
+import { DisplayNamePipe } from '../shared/display-name';
 import { cameraStatusLabels, eventTypeLabel, formatBeirutTime } from '../shared/camera-events';
 
 const statusHint = 'Based on the last event received';
 
 @Component({
-  imports: [CameraEventsPanel],
+  imports: [CameraEventsPanel, ClusterLink, DisplayNamePipe],
   template: `
     <div class="page-heading"><div><p class="eyebrow">VIDEO MONITORING</p><h1>Cameras</h1><p>Registered cameras and what each one detected</p></div><span class="refresh-note">Next update in {{ refresh.remaining() }}s</span></div>
     @if (loading()) { <div class="message">Loading monitoring data...</div> }
@@ -19,17 +21,17 @@ const statusHint = 'Based on the last event received';
     @else if (!cameras().length) { <div class="message">No monitoring data available.</div> }
     @else {
       @if (error()) { <p class="refresh-error">Could not refresh. Showing the last data received.</p> }
-      <div class="table-wrap camera-table-wrap"><table class="camera-table"><thead><tr><th>Camera ID</th><th>Cluster</th><th>Location</th><th [title]="statusHint">Status</th><th>Last Event</th><th>Events</th></tr></thead><tbody>
+      <div class="table-wrap camera-table-wrap"><table class="camera-table"><thead><tr><th>Camera</th><th>Cluster</th><th>Location</th><th [title]="statusHint">Status</th><th>Last Event</th><th>Events</th></tr></thead><tbody>
         @for (camera of cameras(); track camera.camera_id) {
           @let open = isOpen(camera.camera_id);
           <tr class="camera-row" [class.expanded]="open" (click)="toggle(camera.camera_id)">
             <td class="strong-cell">
               <button type="button" class="row-toggle" [attr.aria-expanded]="open" [attr.aria-controls]="'events-' + camera.camera_id"
                       (click)="$event.stopPropagation(); toggle(camera.camera_id)">
-                <svg class="chevron" [class.open]="open" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>{{ camera.camera_id }}
+                <svg class="chevron" [class.open]="open" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>{{ camera.camera_id | displayName }}
               </button>
             </td>
-            <td>{{ camera.cluster_id }}</td>
+            <td><app-cluster-link [clusterId]="camera.cluster_id" /></td>
             <td>{{ camera.location ?? 'Unknown' }}</td>
             <td><span class="status-tag camera-{{ camera.status.toLowerCase() }}" [title]="statusHint">{{ statusLabel(camera.status) }}</span></td>
             <td>{{ time(camera.last_event_time) }}@if (camera.last_event_type) { <span class="muted-note">{{ typeLabel(camera.last_event_type) }}</span> }</td>

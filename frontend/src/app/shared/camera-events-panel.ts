@@ -5,6 +5,7 @@ import { Subscription } from 'rxjs';
 import { CameraService } from '../core/api.services';
 import { CameraEvent, CameraEventType } from '../core/models';
 import { RefreshService } from '../core/refresh.service';
+import { DisplayNamePipe } from './display-name';
 import { cameraEventTypes, eventTypeLabel, eventTypeTone, formatBeirutTime, formatConfidence } from './camera-events';
 
 const pageSize = 20;
@@ -17,9 +18,10 @@ function newestFirst(left: CameraEvent, right: CameraEvent): number {
 // open: each refresh adds new events at the top and keeps what is already loaded.
 @Component({
   selector: 'app-camera-events-panel',
+  imports: [DisplayNamePipe],
   template: `
     <div class="event-panel">
-      <div class="event-filter" role="group" [attr.aria-label]="'Filter ' + cameraId() + ' events'">
+      <div class="event-filter" role="group" [attr.aria-label]="'Filter ' + (cameraId() | displayName) + ' events'">
         @for (filter of filters; track filter.label) {
           <button type="button" [class.selected]="type() === filter.value" [attr.aria-pressed]="type() === filter.value"
                   (click)="setType(filter.value)">{{ filter.label }}</button>
@@ -77,7 +79,7 @@ function newestFirst(left: CameraEvent, right: CameraEvent): number {
           }
           <dl class="lightbox-details">
             <div><dt>Event</dt><dd><span class="event-badge {{ tone(event.event_type) }}">{{ label(event.event_type) }}</span></dd></div>
-            <div><dt>Camera</dt><dd>{{ cameraId() }}</dd></div>
+            <div><dt>Camera</dt><dd>{{ cameraId() | displayName }}</dd></div>
             <div><dt>Time (Beirut)</dt><dd>{{ time(event.timestamp) }}</dd></div>
             <div><dt>Confidence</dt><dd>{{ confidence(event.confidence) }}</dd></div>
             <div><dt>Objects detected</dt><dd>{{ event.objects_detected ?? '—' }}</dd></div>

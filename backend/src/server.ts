@@ -14,8 +14,8 @@ async function startServer(): Promise<void> {
   const { startThingSpeakSync } = await import('./services/thingspeak-sync.js');
   startThingSpeakSync();
 
-  app.listen(port, host, () => {
-    console.log(`BinSight API listening on ${host}:${port}`);
+  app.listen(3000, '0.0.0.0', () => {
+    console.log('BinSight API listening on 0.0.0.0:3000');
   });
 }
 

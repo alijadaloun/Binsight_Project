@@ -7,11 +7,13 @@ import { EMPTY, catchError, switchMap } from 'rxjs';
 import { BinService } from '../core/api.services';
 import { RefreshService } from '../core/refresh.service';
 import { Bin } from '../core/models';
+import { DisplayNamePipe } from '../shared/display-name';
+import { ClusterLink } from '../shared/cluster-link';
 
 type SortKey = 'binId' | 'clusterId' | 'locationName' | 'fillLevelPercentage' | 'smokeDetected' | 'tiltAngle' | 'computedStatus' | 'lastUpdated';
 
 @Component({
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, DisplayNamePipe, ClusterLink],
   template: `
     <div class="page-heading"><div><p class="eyebrow">MONITORING</p><h1>Bins</h1><p>How full each place is</p></div><span class="refresh-note">Next update in {{ refresh.remaining() }}s</span></div>
     @if (loading()) { <div class="message">Loading monitoring data...</div> }
@@ -25,15 +27,43 @@ type SortKey = 'binId' | 'clusterId' | 'locationName' | 'fillLevelPercentage' | 
       </div>
       @if (!bins().length) { <div class="message">No monitoring data available.</div> }
       @else {
-        <div class="table-wrap"><table><thead><tr>
-          <th><button (click)="sortBy('locationName')">Place</button></th><th><button (click)="sortBy('computedStatus')">Status</button></th><th><button (click)="sortBy('fillLevelPercentage')">Fill level</button></th><th><button (click)="sortBy('smokeDetected')">Smoke</button></th><th><button (click)="sortBy('tiltAngle')">Leaning</button></th><th><button (click)="sortBy('lastUpdated')">Last updated</button></th><th>Actions</th>
+        <div class="table-wrap bins-table-wrap"><table class="bins-table"><thead><tr>
+          <th><button (click)="sortBy('locationName')">Place</button></th><th><button (click)="sortBy('clusterId')">Cluster</button></th><th><button (click)="sortBy('computedStatus')">Status</button></th><th><button (click)="sortBy('fillLevelPercentage')">Fill level</button></th><th><button (click)="sortBy('smokeDetected')">Smoke</button></th><th><button (click)="sortBy('tiltAngle')">Leaning</button></th><th><button (click)="sortBy('lastUpdated')">Last updated</button></th><th>Actions</th>
         </tr></thead><tbody>
-          @for (bin of visible(); track bin.binId) { <tr><td><a class="strong-link" [routerLink]="['/bins', bin.binId]">{{ bin.locationName ?? 'This bin' }}</a></td><td><span [class]="'status-tag ' + state(bin).toLowerCase()">{{ label(bin) }}</span></td><td><div class="level-cell"><span class="mini-track"><span [style.width.%]="bin.fillLevelPercentage ?? 0" [class]="bin.computedStatus?.toLowerCase() ?? 'unknown'"></span></span>{{ bin.fillLevelPercentage === null ? 'No reading' : (bin.fillLevelPercentage | number:'1.0-1') + '%' }}</div></td><td>@if (bin.smokeDetected === null) { No reading } @else if (bin.smokeDetected) { <span class="status-tag critical">Detected</span> } @else { None }</td><td>{{ bin.tiltAngle === null ? 'No reading' : (bin.tiltAngle | number:'1.0-1') + '°' }}</td><td>{{ bin.lastUpdated ? (bin.lastUpdated | date:'d MMM, HH:mm') : 'No reading' }}</td><td><a [routerLink]="['/bins', bin.binId]">View</a></td></tr> }
-          @empty { <tr><td colspan="7" class="empty">No matching bins.</td></tr> }
+          @for (bin of visible(); track bin.binId) {
+            <tr>
+              <td data-label="Place"><a class="strong-link" [routerLink]="['/bins', bin.binId]">{{ bin.locationName ?? 'This bin' }}</a><span class="muted-note">{{ bin.binId | displayName }}</span></td>
+              <td data-label="Cluster"><app-cluster-link [clusterId]="bin.clusterId" /></td>
+              <td data-label="Status"><span [class]="'status-tag ' + state(bin).toLowerCase()">{{ label(bin) }}</span></td>
+              <td data-label="Fill level"><div class="level-cell"><span class="mini-track"><span [style.width.%]="bin.fillLevelPercentage ?? 0" [class]="bin.computedStatus?.toLowerCase() ?? 'unknown'"></span></span>{{ bin.fillLevelPercentage === null ? 'No reading' : (bin.fillLevelPercentage | number:'1.0-1') + '%' }}</div></td>
+              <td data-label="Smoke">@if (bin.smokeDetected === null) { No reading } @else if (bin.smokeDetected) { <span class="status-tag critical">Detected</span> } @else { None }</td>
+              <td data-label="Leaning">{{ bin.tiltAngle === null ? 'No reading' : (bin.tiltAngle | number:'1.0-1') + '°' }}</td>
+              <td data-label="Last updated">{{ bin.lastUpdated ? (bin.lastUpdated | date:'d MMM, HH:mm') : 'No reading' }}</td>
+              <td class="actions-cell"><a [routerLink]="['/bins', bin.binId]">View</a></td>
+            </tr>
+          }
+          @empty { <tr><td colspan="8" class="empty">No matching bins.</td></tr> }
         </tbody></table></div>
       }
     }
-  `
+  `,
+  styles: [`
+    .muted-note { display: block; font-size: 11px; color: #677d79; margin-top: 2px; }
+    .toolbar { flex-wrap: wrap; }
+    @media (max-width: 760px) {
+      .bins-table-wrap { border: 0; background: none; overflow: visible; }
+      .bins-table thead { display: none; }
+      .bins-table, .bins-table tbody, .bins-table tr, .bins-table td { display: block; width: 100%; }
+      .bins-table tr { margin-bottom: 12px; padding: 12px 14px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+      .bins-table td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border: 0; text-align: right; }
+      .bins-table td::before { content: attr(data-label); color: #677d79; font-size: 12px; font-weight: 600; text-align: left; }
+      .bins-table td:first-child { display: block; text-align: left; padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+      .bins-table td:first-child::before, .bins-table .actions-cell::before { content: none; }
+      .bins-table .actions-cell { justify-content: flex-end; }
+      .bins-table td.empty { display: block; text-align: center; }
+      .bins-table td.empty::before { content: none; }
+    }
+  `]
 })
 export class BinsPage {
   private readonly service = inject(BinService);

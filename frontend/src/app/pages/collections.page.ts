@@ -8,6 +8,8 @@ import { CollectionService } from '../core/api.services';
 import { RefreshService } from '../core/refresh.service';
 import { CollectionAnalysis, CollectionStatus } from '../core/models';
 import { DurationPipe } from '../shared/duration.pipe';
+import { DisplayNamePipe } from '../shared/display-name';
+import { TruckVisits } from '../shared/truck-visits';
 
 export const collectionStatusLabels: Record<CollectionStatus, string> = {
   CONFIRMED: 'Confirmed',
@@ -18,20 +20,13 @@ export const collectionStatusLabels: Record<CollectionStatus, string> = {
 };
 
 @Component({
-  imports: [CommonModule, FormsModule, RouterLink, DurationPipe],
+  imports: [CommonModule, FormsModule, RouterLink, DurationPipe, DisplayNamePipe, TruckVisits],
   template: `
-    <div class="page-heading"><div><p class="eyebrow">OPERATIONS</p><h1>Collections</h1><p>Truck pickups matched with bin fill levels over the last 30 days</p></div><span class="refresh-note">Next update in {{ refresh.remaining() }}s</span></div>
+    <div class="page-heading"><div><p class="eyebrow">OPERATIONS</p><h1>Collections</h1><p>Where the garbage truck has been today, and pickups over the last 30 days</p></div><span class="refresh-note">Next update in {{ refresh.remaining() }}s</span></div>
     @if (loading()) { <div class="message">Loading monitoring data...</div> }
     @else if (error()) { <div class="message error">BinSight cannot be reached right now.</div> }
     @else {
-      <div class="collection-stats">
-        <div><span>Avg. pickup time</span><strong>{{ data()!.summary.averageResponseMinutes | duration }}</strong><small>From 70% full until the truck arrives</small></div>
-        @for (status of statuses; track status) {
-          <button type="button" [class]="'status-' + status.toLowerCase()" [class.selected]="filter() === status" (click)="filter.set(filter() === status ? '' : status)">
-            <span>{{ labels[status] }}</span><strong>{{ count(status) }}</strong>
-          </button>
-        }
-      </div>
+      <app-truck-visits />
       <div class="toolbar">
         <label><span>Status</span><select [ngModel]="filter()" (ngModelChange)="filter.set($event)"><option value="">All statuses</option>@for (status of statuses; track status) { <option [value]="status">{{ labels[status] }}</option> }</select></label>
         <span class="result-count">{{ visible().length }} records</span>
@@ -40,7 +35,7 @@ export const collectionStatusLabels: Record<CollectionStatus, string> = {
         @for (record of visible(); track record.status + record.binId + (record.eventId ?? '')) {
           <tr>
             <td><span [class]="'status-tag collection-' + record.status.toLowerCase()">{{ labels[record.status] }}</span></td>
-            <td><a class="strong-link" [routerLink]="['/bins', record.binId]">{{ record.binId }}</a></td>
+            <td><a class="strong-link" [routerLink]="['/bins', record.binId]">{{ record.binId | displayName }}</a></td>
             <td>{{ record.locationName ?? 'Unknown' }}</td>
             <td>{{ record.fullSince | date:'d MMM, HH:mm' }}</td>
             <td>@if (record.truckAt) { {{ record.truckAt | date:'d MMM, HH:mm' }} <small class="muted-note">{{ record.status === 'MISSED' ? 'passed' : 'stopped' }}</small> } @else { No truck }</td>

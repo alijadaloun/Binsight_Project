@@ -2,16 +2,18 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { EMPTY, catchError, forkJoin, switchMap } from 'rxjs';
-import { BinService, CollectionService, DashboardService } from '../core/api.services';
+import { EMPTY, catchError, forkJoin, map, of, switchMap, timer } from 'rxjs';
+import { BinService, CameraService, CollectionService, DashboardService, SensorService } from '../core/api.services';
 import { RefreshService } from '../core/refresh.service';
-import { Bin, CollectionAnalysis, DashboardSummary } from '../core/models';
-import { DurationPipe } from '../shared/duration.pipe';
+import { Bin, CollectionAnalysis, DashboardSummary, SensorReading } from '../core/models';
+import { displayName } from '../shared/display-name';
+import { ClusterInfo, FillTrend } from '../shared/fill-trend';
+import { TruckSighting, TruckToday } from '../shared/truck-today';
 
 type BinBand = 'below' | 'full' | 'fallen' | 'stale';
 
 @Component({
-  imports: [CommonModule, RouterLink, DurationPipe],
+  imports: [CommonModule, RouterLink, FillTrend, TruckToday],
   template: `
     <header class="dash-heading">
       <div><h1>BinSight</h1><p>Smart waste monitoring across Amchit</p></div>
@@ -43,111 +45,46 @@ type BinBand = 'below' | 'full' | 'fallen' | 'stale';
           </div>
         </section>
       }
-      @if (primary(); as bin) {
-        <section class="panel-card">
-          <div class="section-heading">
-            <div>
-              <h2>Latest reading</h2>
-              <p>{{ placeName(bin) }}@if (bin.lastUpdated) { · {{ bin.lastUpdated | date:'d MMM, HH:mm' }} }</p>
-            </div>
-            <a [routerLink]="['/bins', bin.binId]">Bin details</a>
-          </div>
-          <div class="collection-stats">
-            <div [class.sensor-full]="band(bin) === 'full'">
-              <span>Fill level</span>
-              <strong>{{ bin.fillLevelPercentage === null ? '—' : (bin.fillLevelPercentage | number:'1.0-1') + '%' }}</strong>
-              <small>{{ fillCaption(bin) }}</small>
-            </div>
-            <div [class.sensor-alert]="bin.smokeDetected === true">
-              <span>Smoke</span>
-              <strong>{{ bin.smokeDetected === null ? '—' : (bin.smokeDetected ? 'Detected' : 'None') }}</strong>
-              <small>{{ bin.smokeDetected ? 'Possible fire, check the bin now' : 'No smoke detected' }}</small>
-            </div>
-            <div [class.sensor-alert]="fallen().length > 0">
-              <span>Down bins</span>
-              @if (fallen().length) {
-                <strong class="down-count">
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/>
-                  </svg>
-                  {{ fallen().length }}
-                </strong>
-                <small>{{ fallen().length === 1 ? '1 bin has fallen over' : fallen().length + ' bins have fallen over' }}</small>
-              } @else {
-                <strong class="all-good">
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/>
-                  </svg>
-                  All good
-                </strong>
-                <small>Every bin is standing upright</small>
-              }
-            </div>
-          </div>
-        </section>
-      }
       <div class="kpi-grid">
         <a class="kpi total" routerLink="/bins">
           <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></span>
-          <span class="kpi-label">Total bins</span>
+          <span class="kpi-label">Total bins</span><span class="kpi-hint">See details →</span>
           <strong>{{ bins().length }}</strong>
           <small>{{ clusterCount() }} {{ clusterCount() === 1 ? 'location' : 'locations' }} monitored</small>
         </a>
         <a class="kpi good" routerLink="/bins" [queryParams]="{ status: 'NORMAL' }">
           <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg></span>
-          <span class="kpi-label">Below capacity</span>
+          <span class="kpi-label">Below capacity</span><span class="kpi-hint">See details →</span>
           <strong>{{ counts().below }}</strong>
           <small>Under {{ fullAt() }}% full@if (primary()?.fillLevelPercentage !== null && primary()?.fillLevelPercentage !== undefined) { · now {{ primary()!.fillLevelPercentage | number:'1.0-1' }}% }</small>
           <span class="kpi-bar"><span [style.width.%]="share().below"></span></span>
         </a>
         <a class="kpi full" routerLink="/bins">
           <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 4v10M12 18v2"/><circle cx="12" cy="12" r="10"/></svg></span>
-          <span class="kpi-label">Full capacity</span>
+          <span class="kpi-label">Full capacity</span><span class="kpi-hint">See details →</span>
           <strong>{{ counts().full }}</strong>
           <small>{{ fullAt() }}% full or more</small>
           <span class="kpi-bar"><span [style.width.%]="share().full"></span></span>
         </a>
         <a class="kpi down" [class.alerting]="fallen().length" routerLink="/bins" [queryParams]="{ status: 'FALLEN' }" title="Bins whose tilt sensor shows they have fallen over">
           <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M3 20h18M7 17l-3-9 9-3 3 9z M5.5 10.5l9-3"/></svg></span>
-          <span class="kpi-label">Fallen bins</span>
+          <span class="kpi-label">Fallen bins</span><span class="kpi-hint">See details →</span>
           <strong>{{ fallen().length }}</strong>
           <small>@if (fallen().length === 1) { {{ placeName(fallen()[0]) }} } @else if (fallen().length) { Need to be set upright } @else { All standing upright }</small>
         </a>
       </div>
 
       <section class="panel-card">
-        <div class="section-heading"><div><h2>Collections</h2><p>Truck pickups matched with fill levels · last 30 days</p></div><a routerLink="/collections">All collections</a></div>
-        <div class="collection-stats">
-          <div><span>Avg. pickup time</span><strong>{{ collections().summary.averageResponseMinutes | duration }}</strong><small>From {{ fullAt() }}% full until the truck arrives</small></div>
-          <a class="status-confirmed" routerLink="/collections" [queryParams]="{ status: 'CONFIRMED' }"><span>Confirmed</span><strong>{{ collections().summary.confirmed }}</strong></a>
-          <a class="status-missed" routerLink="/collections" [queryParams]="{ status: 'MISSED' }"><span>Missed pickup</span><strong>{{ collections().summary.missed }}</strong></a>
-          <a class="status-overdue" routerLink="/collections" [queryParams]="{ status: 'OVERDUE' }"><span>Overdue</span><strong>{{ collections().summary.overdue }}</strong></a>
-        </div>
+        <div class="section-heading"><div><h2>Garbage levels over time</h2><p>Average fill level of each cluster · above the dashed line means full</p></div><a routerLink="/map">Open map</a></div>
+        @if (history() === null) { <div class="chart-skeleton skeleton"></div> }
+        @else if (!history()!.length) { <div class="message">No readings in the last {{ historyDays }} days yet.</div> }
+        @else { <app-fill-trend [readings]="history()!" [clusters]="clusterInfo()" [days]="historyDays" [fullAt]="fullAt()" /> }
       </section>
 
       <section class="panel-card">
-        <div class="section-heading"><div><h2>Fill levels</h2><p>Last reported fill for every bin</p></div><a routerLink="/bins">All bins</a></div>
-        <div class="fill-scroll">
-          <div class="fill-chart">
-            <div class="fill-grid">
-              @for (tick of [100, 75, 50, 25]; track tick) { <span [style.bottom.%]="tick"><em>{{ tick }}%</em></span> }
-              <span class="threshold" [style.bottom.%]="fullAt()"><em>{{ fullAt() }}%</em></span>
-            </div>
-            @for (bin of bins(); track bin.binId) {
-              <a class="fill-col" [routerLink]="['/bins', bin.binId]" [title]="placeName(bin) + ': ' + (bin.fallen ? 'tipped over' : (bin.fillLevelPercentage ?? 0) + '%' + (bin.readingStale ? ', reading is over a day old' : ''))">
-                <span class="fill-track">
-                  <span [class]="'fill-bar ' + band(bin)" [style.height.%]="bin.fallen ? 100 : bin.fillLevelPercentage ?? 0">
-                    <b>@if (bin.fallen) { Fallen } @else { {{ bin.fillLevelPercentage ?? 0 | number:'1.0-0' }}% }</b>
-                  </span>
-                </span>
-                <small>{{ placeName(bin) }}</small>
-              </a>
-            }
-          </div>
-        </div>
-        <div class="chart-legend">
-          @for (band of bands; track band.key) { <span><i [class]="band.key"></i>{{ band.label }}</span> }
-        </div>
+        <div class="section-heading"><div><h2>Truck today</h2><p>Garbage truck sightings from the cluster cameras · Beirut time</p></div><a routerLink="/cameras">Cameras</a></div>
+        @if (trucks() === null) { <div class="chart-skeleton skeleton"></div> }
+        @else { <app-truck-today [clusters]="clusterInfo()" [sightings]="trucks()!" /> }
       </section>
     }
   `
@@ -156,6 +93,19 @@ export class DashboardPage {
   private readonly binService = inject(BinService);
   private readonly dashboardService = inject(DashboardService);
   private readonly collectionService = inject(CollectionService);
+  private readonly sensorService = inject(SensorService);
+  private readonly cameraService = inject(CameraService);
+  readonly historyDays = 14;
+  /** null while the first load is in flight. */
+  readonly history = signal<SensorReading[] | null>(null);
+  readonly trucks = signal<TruckSighting[] | null>(null);
+  readonly cameraClusters = signal<string[]>([]);
+  readonly clusterInfo = computed<ClusterInfo[]>(() => {
+    const names = new Map<string, string>();
+    for (const bin of this.bins()) if (!names.has(bin.clusterId) || bin.locationName) names.set(bin.clusterId, bin.locationName ?? displayName(bin.clusterId));
+    for (const id of this.cameraClusters()) if (!names.has(id)) names.set(id, displayName(id));
+    return [...names].map(([id, name]) => ({ id, name })).sort((a, b) => a.id.localeCompare(b.id));
+  });
   readonly refresh = inject(RefreshService);
   readonly loading = signal(true);
   readonly error = signal(false);
@@ -200,6 +150,31 @@ export class DashboardPage {
       this.summary.set(summary); this.bins.set(bins); this.collections.set(collections);
       this.error.set(false); this.loading.set(false);
     });
+
+    // History changes slowly: reload it every 5 minutes rather than on every 30 s tick.
+    timer(0, 5 * 60_000).pipe(
+      switchMap(() => this.sensorService.list({ from: new Date(Date.now() - this.historyDays * 86_400_000).toISOString() })
+        .pipe(catchError(() => of(this.history() ?? [])))),
+      takeUntilDestroyed()
+    ).subscribe((readings) => this.history.set(readings));
+
+    // Truck sightings: pass and stop events from every camera, refreshed with the page.
+    this.refresh.ticks$.pipe(
+      switchMap(() => this.cameraService.list().pipe(
+        switchMap((cameras) => {
+          this.cameraClusters.set(cameras.map((camera) => camera.cluster_id));
+          if (!cameras.length) return of([] as TruckSighting[]);
+          return forkJoin(cameras.flatMap((camera) => (['GARBAGE_TRUCK_PASS', 'GARBAGE_TRUCK_STOP'] as const).map((type) =>
+            this.cameraService.events(camera.camera_id, { limit: 50, type }).pipe(
+              map((events) => events.map((event) => ({ clusterId: camera.cluster_id, timestamp: event.timestamp, stopped: type === 'GARBAGE_TRUCK_STOP' }))),
+              catchError(() => of([] as TruckSighting[]))
+            )
+          ))).pipe(map((lists) => lists.flat()));
+        }),
+        catchError(() => of(this.trucks() ?? []))
+      )),
+      takeUntilDestroyed()
+    ).subscribe((sightings) => this.trucks.set(sightings));
   }
 
   band(bin: Bin): BinBand {
