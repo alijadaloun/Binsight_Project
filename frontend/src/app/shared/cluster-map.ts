@@ -102,7 +102,15 @@ export class ClusterMap implements AfterViewInit, OnChanges, OnDestroy {
       if (firstFrame && points.length) this.map.fitBounds(L.latLngBounds(points), { padding: [36, 36], maxZoom: 14, animate: false });
       this.map.flyTo(target.getLatLng(), 17, { duration: 1.2 });
       this.map.once('moveend', () => target.openPopup());
-    } else if (points.length) this.map.flyToBounds(L.latLngBounds(points), { padding: [36, 36], maxZoom: 14 });
+    } else if (points.length) {
+      // Leaflet can only fly from an existing view: the first time, jump straight to the clusters.
+      const bounds = L.latLngBounds(points);
+      if (firstFrame) this.map.fitBounds(bounds, { padding: [36, 36], maxZoom: 14, animate: false });
+      else this.map.flyToBounds(bounds, { padding: [36, 36], maxZoom: 14 });
+    } else if (firstFrame) {
+      // No bin has coordinates yet: still give the map a view (Amchit) so it can render.
+      this.map.setView([34.1395, 35.6455], 14);
+    }
   }
 }
 
